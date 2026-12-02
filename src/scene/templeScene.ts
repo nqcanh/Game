@@ -16,13 +16,10 @@ function createWarmStoneFloorTexture(): THREE.CanvasTexture {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
-  // Sàn đá/gỗ sáng ấm với hoa văn nhẹ
-  ctx.fillStyle = '#a88462';
+  // Sàn gạch bóng tối màu ấm như giao diện cũ
+  ctx.fillStyle = '#241311';
   ctx.fillRect(0, 0, 256, 256);
-  ctx.fillStyle = '#b6926f';
-  ctx.fillRect(4, 4, 120, 120);
-  ctx.fillRect(132, 132, 120, 120);
-  ctx.strokeStyle = '#7d5a3c';
+  ctx.strokeStyle = '#3c201b';
   ctx.lineWidth = 3;
   for (let i = 0; i <= 256; i += 64) {
     ctx.beginPath();
@@ -93,14 +90,21 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.45; // Tăng độ sáng tổng thể
+  renderer.toneMappingExposure = 1.2; // Tông ấm sâu như giao diện cũ
+
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x8ec5ea); // Bầu trời ban ngày dịu sáng cho ngoại cảnh
-  scene.fog = new THREE.FogExp2(0xd8c3aa, 0.0045); // Sương mù cực nhẹ để nhìn rõ cả trong lẫn ngoài
+  const interiorBg = new THREE.Color(0x1a0c09);
+  const exteriorBg = new THREE.Color(0x8ec5ea);
+  const interiorFog = new THREE.Color(0x28110c);
+  const exteriorFog = new THREE.Color(0xd8c3aa);
+
+  scene.background = interiorBg.clone();
+  const fog = new THREE.FogExp2(0x28110c, 0.016);
+  scene.fog = fog;
 
   const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 140);
   camera.position.set(0, 3.6, 11.5);
@@ -109,11 +113,11 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
   // Biên di chuyển mở rộng: bao gồm Chùa Linh, Sân Tam Quan và Đại học FPT
   const bounds = { minX: -12.0, maxX: 35.0, minZ: -10.5, maxZ: 34.0 };
 
-  // Ánh sáng nền sáng rõ + ấm áp
-  scene.add(new THREE.AmbientLight(0xffe9cf, 0.78));
-  scene.add(new THREE.HemisphereLight(0xfff5e4, 0x8b6748, 0.72));
+  // Ánh sáng ấm sâu bên trong + ánh sáng mặt trời cho sân ngoài
+  scene.add(new THREE.AmbientLight(0x5c2b20, 0.92));
+  scene.add(new THREE.HemisphereLight(0xffcf86, 0x26100c, 0.65));
 
-  const sunLight = new THREE.DirectionalLight(0xfff0d6, 1.25);
+  const sunLight = new THREE.DirectionalLight(0xfff0d6, 0.95);
   sunLight.position.set(16, 26, 22);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 1024;
@@ -131,8 +135,8 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
     new THREE.PlaneGeometry(26, 24),
     new THREE.MeshStandardMaterial({
       map: createWarmStoneFloorTexture(),
-      roughness: 0.45,
-      metalness: 0.08
+      roughness: 0.24,
+      metalness: 0.14
     })
   );
   floor.rotation.x = -Math.PI / 2;
@@ -143,17 +147,17 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
   // Thảm đỏ dẫn lên bàn thờ chính
   const carpet = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 18.5),
-    new THREE.MeshStandardMaterial({ color: 0xb93b2d, roughness: 0.78 })
+    new THREE.MeshStandardMaterial({ color: 0x8f1d16, roughness: 0.85 })
   );
   carpet.rotation.x = -Math.PI / 2;
   carpet.position.set(0, 0.015, 1.8);
   carpet.receiveShadow = true;
   scene.add(carpet);
 
-  // Tông màu sáng ấm: đỏ gạch & vàng đồng ấm
-  const brickRedMat = new THREE.MeshStandardMaterial({ color: 0xb94735, roughness: 0.65 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6ac45, roughness: 0.32, metalness: 0.55 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6e4128, roughness: 0.72 });
+  // Tông màu đỏ son & vàng kim ấm như giao diện cũ
+  const brickRedMat = new THREE.MeshStandardMaterial({ color: 0x9c241b, roughness: 0.72 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8b04a, roughness: 0.3, metalness: 0.65 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b1b12, roughness: 0.8 });
 
   const addWall = (x: number, z: number, w: number, d: number) => {
     const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 8.2, d), brickRedMat);
@@ -209,7 +213,7 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
   let ringIdx = 0;
 
   for (const [px, pz] of pillarCoords) {
-    const pMat = new THREE.MeshStandardMaterial({ color: 0xb94735, roughness: 0.62, transparent: true, opacity: 1 });
+    const pMat = new THREE.MeshStandardMaterial({ color: 0x9c241b, roughness: 0.72, transparent: true, opacity: 1 });
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 8.2, 16), pMat);
     pillar.position.set(px, 4.1, pz);
     pillar.castShadow = true;
@@ -408,6 +412,11 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
     obstacles,
     bounds,
     update(elapsed: number, cameraPos: THREE.Vector3, playerPos: THREE.Vector3, reducedMotion: boolean) {
+      // Chuyển mượt nền trời & sương mù: trong chùa ấm sâu (#1a0c09), ra ngoài sân/FPT sáng rõ
+      const outsideFactor = THREE.MathUtils.clamp((playerPos.z - 11.5) / 3.0, 0, 1);
+      (scene.background as THREE.Color).copy(interiorBg).lerp(exteriorBg, outsideFactor);
+      fog.color.copy(interiorFog).lerp(exteriorFog, outsideFactor);
+      fog.density = THREE.MathUtils.lerp(0.016, 0.004, outsideFactor);
       // Làm mờ cột nếu nằm giữa camera và nhân vật
       const camToPlayer = new THREE.Vector2(playerPos.x - cameraPos.x, playerPos.z - cameraPos.z);
       const segLenSq = camToPlayer.lengthSq();
