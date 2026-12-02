@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Xin quẻ đầu năm — Đền 3D</title>
+  <style>
+    :root {
+      --bg-night: #161224;
+      --bg-panel: #211a36;
+      --bg-panel-alpha: rgba(22, 18, 36, 0.92);
+      --gold: #f5c542;
+      --gold-soft: #ffe28a;
+      --red: #c93b2b;
+      --red-dark: #9e281b;
+      --cream: #f7efe0;
+      --ink: #2b1d14;
+      --muted: #cfc5dc;
+      --border-gold: rgba(245, 197, 66, 0.45);
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-night);
+      color: var(--cream);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.5;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: 1rem;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--gold);
+      outline-offset: 2px;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 10px;
+      border: 1.5px solid transparent;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+      text-decoration: none;
+    }
+
+    .btn-primary {
+      background: var(--red);
+      color: var(--cream);
+      border-color: var(--gold);
+      box-shadow: 0 4px 16px rgba(201, 59, 43, 0.4);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--red-dark);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--bg-panel);
+      color: var(--cream);
+      border-color: var(--border-gold);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #2d2447;
+    }
+
+    .btn-gold {
+      background: var(--gold);
+      color: var(--ink);
+      border-color: #fff2be;
+      box-shadow: 0 4px 18px rgba(245, 197, 66, 0.45);
+    }
+
+    .btn-gold:hover:not(:disabled) {
+      background: var(--gold-soft);
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+    }
+
+    #hud.active {
+      display: flex;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hud-card {
+      pointer-events: auto;
+      background: var(--bg-panel-alpha);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-title {
+      margin: 0;
+      font-size: 1rem;
+      color: var(--gold);
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+
+    .hud-sub {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .badge-count {
+      background: var(--red);
+      color: var(--cream);
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      width: 100%;
+    }
+
+    /* Virtual Joystick */
+    #joystick-zone {
+      pointer-events: auto;
+      position: relative;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: rgba(33, 26, 54, 0.65);
+      border: 2px solid var(--border-gold);
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    #joystick-knob {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, var(--gold-soft), var(--gold));
+      border: 2px solid var(--cream);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      transform: translate(0px, 0px);
+      pointer-events: none;
+    }
+
+    /* Interaction Prompt */
+    #interact-panel {
+      pointer-events: auto;
+      margin: 0 auto;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-panel-alpha);
+      border: 1.5px solid var(--gold);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+      max-width: 440px;
+      width: 100%;
+    }
+
+    #interact-panel.visible {
+      display: flex;
+    }
+
+    .topic-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .topic-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-gold);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--cream);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .topic-pill[aria-pressed="true"] {
+      background: var(--gold);
+      color: var(--ink);
+      border-color: var(--cream);
+    }
+
+    .controls-hint {
+      pointer-events: none;
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: rgba(22, 18, 36, 0.72);
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    @media (max-width: 640px) {
+      .controls-hint {
+        display: none;
+      }
+      #joystick-zone {
+        width: 108px;
+        height: 108px;
+      }
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(12, 9, 22, 0.82);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-y: auto;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--gold);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .modal-header h1, .modal-header h2 {
+      margin: 0;
+      color: var(--gold);
+      font-size: 1.35rem;
+    }
+
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    .form-label {
+      display: block;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--cream);
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border-gold);
+      background: #141022;
+      color: var(--cream);
+    }
+
+    .outfit-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .outfit-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--cream);
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .outfit-card[aria-pressed="true"] {
+      border-color: var(--gold);
+      background: rgba(245, 197, 66, 0.16);
+      box-shadow: 0 0 0 1px var(--gold);
+    }
+
+    .outfit-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1.5px solid var(--cream);
+      flex-shrink: 0;
+    }
+
+    /* Fortune Paper Card */
+    .fortune-paper {
+      background: var(--cream);
+      color: var(--ink);
+      border: 3px double var(--red);
+      border-radius: 14px;
+      padding: 20px 18px;
+      text-align: center;
+      box-shadow: inset 0 0 0 1px rgba(201, 59, 43, 0.25);
+    }
+
+    .fortune-meta {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .fortune-tag {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      background: var(--red);
+      color: var(--cream);
+    }
+
+    .fortune-level {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      background: #f3d27a;
+      color: #4a2d00;
+      border: 1px solid #c9971a;
+    }
+
+    .fortune-title {
+      margin: 6px 0 10px;
+      font-size: 1.4rem;
+      color: var(--red-dark);
+      font-weight: 800;
+    }
+
+    .fortune-desc {
+      margin: 0 0 14px;
+      font-size: 1rem;
+      line-height: 1.6;
+      color: var(--ink);
+    }
+
+    .fortune-lucky {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      background: rgba(201, 59, 43, 0.08);
+      border: 1px solid rgba(201, 59, 43, 0.25);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 0.92rem;
+      margin-bottom: 12px;
+    }
+
+    .disclaimer {
+      font-size: 0.82rem;
+      color: #6b5344;
+      font-style: italic;
+      margin: 0;
+    }
+
+    .modal-footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 16px;
+    }
+
+    /* History List */
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .history-item {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-gold);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .history-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--gold-soft);
+      margin-bottom: 4px;
+    }
+
+    .history-item-title {
+      font-weight: 700;
+      color: var(--cream);
+      margin: 0 0 2px;
+    }
+
+    .history-empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 20px 10px;
+    }
+
+    .status-toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      background: var(--gold);
+      color: var(--ink);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-weight: 700;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+      display: none;
+    }
+
+    .status-toast.show {
+      display: block;
+    }
+
+    #error-banner {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: var(--bg-night);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    #error-banner.show {
+      display: flex;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn {
+        transition: none;
+      }
+      .btn:hover:not(:disabled) {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container" aria-label="Cảnh 3D sân đền Xin quẻ đầu năm"></div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="status-toast" role="status" aria-live="polite"></div>
+
+  <!-- Offline / Three.js error fallback -->
+  <div id="error-banner" role="alert">
+    <div class="modal-card">
+      <h2 style="color: var(--gold); margin-top: 0;">Không thể tải không gian 3D</h2>
+      <p>Trình duyệt chưa nạp được thư viện Three.js (có thể do mất kết nối mạng hoặc trình duyệt không hỗ trợ WebGL).</p>
+      <button class="btn btn-primary" onclick="location.reload()">Thử tải lại</button>
+    </div>
+  </div>
+
+  <!-- US1: Character Creation Modal -->
+  <div id="setup-modal" class="modal-backdrop open" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h1 id="setup-title">🏮 Xin quẻ đầu năm</h1>
+      </div>
+      <p style="margin-top: 0; color: var(--muted);">
+        Chọn tên và trang phục để nhập vai dạo bước trong sân đền ban đêm và xin một quẻ đầu năm may mắn.
+      </p>
+
+      <form id="setup-form">
+        <div class="form-group">
+          <label class="form-label" for="player-name">Tên hiển thị trên đầu nhân vật</label>
+          <input
+            id="player-name"
+            class="text-input"
+            type="text"
+            maxlength="20"
+            placeholder="Ví dụ: Minh An"
+            value="Khách du xuân"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <span class="form-label" id="outfit-group-label">Chọn trang phục (4 lựa chọn)</span>
+          <div class="outfit-grid" role="group" aria-labelledby="outfit-group-label">
+            <button type="button" class="outfit-card" data-outfit="ao-dai-do" aria-pressed="true">
+              <span class="outfit-swatch" style="background: linear-gradient(135deg, #c93b2b 55%, #f7efe0 55%);"></span>
+              <span>
+                <strong>Áo dài đỏ son</strong><br />
+                <small style="color: var(--muted);">Rực rỡ ngày xuân</small>
+              </span>
+            </button>
+            <button type="button" class="outfit-card" data-outfit="ao-dai-vang" aria-pressed="false">
+              <span class="outfit-swatch" style="background: linear-gradient(135deg, #f5c542 55%, #f7efe0 55%);"></span>
+              <span>
+                <strong>Áo dài vàng mai</strong><br />
+                <small style="color: var(--muted);">Ấm áp tài lộc</small>
+              </span>
+            </button>
+            <button type="button" class="outfit-card" data-outfit="ao-tu-than" aria-pressed="false">
+              <span class="outfit-swatch" style="background: linear-gradient(135deg, #7a4224 55%, #e05a6d 55%);"></span>
+              <span>
+                <strong>Áo tứ thân</strong><br />
+                <small style="color: var(--muted);">Nét duyên cổ truyền</small>
+              </span>
+            </button>
+            <button type="button" class="outfit-card" data-outfit="hien-dai" aria-pressed="false">
+              <span class="outfit-swatch" style="background: linear-gradient(135deg, #3c5296 55%, #242138 55%);"></span>
+              <span>
+                <strong>Trang phục hiện đại</strong><br />
+                <small style="color: var(--muted);">Năng động dạo đền</small>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <p class="disclaimer" style="color: var(--muted); margin-bottom: 14px;">
+          Ghi chú: Ứng dụng chỉ để giải trí và mang lại niềm vui tinh thần.
+        </p>
+
+        <button type="submit" id="enter-temple-btn" class="btn btn-gold" style="width: 100%; font-size: 1.08rem;">
+          Vào đền
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- In-game HUD -->
+  <div id="hud" aria-hidden="true">
+    <div class="hud-top">
+      <div class="hud-card">
+        <p class="hud-title">🏮 Sân đền đầu năm</p>
+        <p class="hud-sub" id="hud-distance-hint">Hãy đi về phía bàn thờ đèn lồng ở cuối sân để xin quẻ.</p>
+      </div>
+
+      <div class="hud-actions">
+        <button type="button" id="open-history-btn" class="btn btn-secondary">
+          📜 Lịch sử <span id="history-badge" class="badge-count">0</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div id="joystick-zone" aria-label="Joystick điều khiển di chuyển">
+        <div id="joystick-knob"></div>
+      </div>
+
+      <!-- US3 & US4: Interact & Topic Selection -->
+      <div id="interact-panel" aria-live="polite">
+        <div style="font-weight: 700; color: var(--gold); font-size: 0.95rem;">
+          Chọn chủ đề cầu xin trước khi lắc:
+        </div>
+        <div class="topic-pills" role="group" aria-label="Chủ đề xin quẻ">
+          <button type="button" class="topic-pill" data-topic="tinh-duyen" aria-pressed="true">Tình duyên</button>
+          <button type="button" class="topic-pill" data-topic="su-nghiep" aria-pressed="false">Sự nghiệp</button>
+          <button type="button" class="topic-pill" data-topic="tai-loc" aria-pressed="false">Tài lộc</button>
+          <button type="button" class="topic-pill" data-topic="suc-khoe" aria-pressed="false">Sức khỏe</button>
+        </div>
+        <button type="button" id="shake-btn" class="btn btn-primary" style="width: 100%;">
+          🎋 Lắc ống xăm
+        </button>
+      </div>
+
+      <div class="controls-hint">
+        Di chuyển: <strong>WASD</strong> hoặc <strong>Phím mũi tên</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- US5: Fortune Result Modal -->
+  <div id="fortune-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="fortune-title-el">
+    <div class="modal-card">
+      <div class="fortune-paper">
+        <div class="fortune-meta">
+          <span class="fortune-tag" id="fortune-topic-el">Tình duyên</span>
+          <span class="fortune-tag" id="fortune-num-el" style="background: #2b1d14;">Quẻ số 01</span>
+          <span class="fortune-level" id="fortune-level-el">Thượng cát</span>
+        </div>
+        <h2 class="fortune-title" id="fortune-title-el">Tên quẻ</h2>
+        <p class="fortune-desc" id="fortune-desc-el"></p>
+        <div class="fortune-lucky">
+          <div>
+            <small style="display: block; color: #6b5344;">Số may mắn</small>
+            <strong id="fortune-lucky-num">08</strong>
+          </div>
+          <div>
+            <small style="display: block; color: #6b5344;">Màu hợp</small>
+            <strong id="fortune-lucky-color">Vàng ánh kim</strong>
+          </div>
+        </div>
+        <p class="disclaimer">Chỉ để giải trí — Chúc bạn một năm mới bình an và nhiều niềm vui.</p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="retry-btn" class="btn btn-secondary">🔄 Xin lại</button>
+        <button type="button" id="save-img-btn" class="btn btn-gold">🖼️ Lưu ảnh quẻ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- US6: History Modal -->
+  <div id="history-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="history-title">📜 Lịch sử quẻ đã xin</h2>
+        <button type="button" id="close-history-btn" class="btn btn-secondary" aria-label="Đóng lịch sử">Đóng</button>
+      </div>
+      <p id="storage-warning" style="display: none; color: var(--gold-soft); font-size: 0.85rem; margin-top: 0;">
+        Lưu ý: Bộ nhớ trình duyệt đang bị hạn chế, lịch sử chỉ lưu tạm trong phiên hiện tại.
+      </p>
+      <div id="history-list" class="history-list"></div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button type="button" id="clear-history-btn" class="btn btn-secondary">Xóa lịch sử</button>
+        <span class="disclaimer" style="color: var(--muted);">Chỉ để giải trí</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+    // Handle global module load failure gracefully
+    window.addEventListener('error', (e) => {
+      if (e.message && e.message.toLowerCase().includes('webgl')) {
+        document.getElementById('error-banner').classList.add('show');
+      }
+    });
+
+    // =========================================================================
+    // 1. FORTUNE DATA (4 topics x 5 fortunes = 20 fortunes, gentle & positive)
+    // =========================================================================
+    const TOPICS = {
+      'tinh-duyen': {
+        label: 'Tình duyên',
+        fortunes: [
+          { num: 1, title: 'Xuân Hoa Nở Rộ', level: 'Thượng cát', desc: 'Nhân duyên hài hòa như hoa mai gặp nắng xuân. Một lời hỏi thăm chân thành hôm nay sẽ mở ra kết nối ấm áp và bền lâu.', luckyNum: '06', luckyColor: 'Hồng đào' },
+          { num: 2, title: 'Trăng Tròn Gương Sáng', level: 'Thượng cát', desc: 'Tình cảm gia đình và bạn bè thêm gắn bó nhờ sự lắng nghe. Hãy dành thời gian trò chuyện nhẹ nhàng để hiểu nhau hơn.', luckyNum: '15', luckyColor: 'Vàng ấm' },
+          { num: 3, title: 'Gió Xuân Dịu Nhẹ', level: 'Trung cát', desc: 'Mọi chuyện tình cảm tiến triển từ tốn nhưng vững vàng. Kiên nhẫn và giữ nụ cười thân thiện sẽ giúp bạn thu hút thiện cảm.', luckyNum: '09', luckyColor: 'Kem sữa' },
+          { num: 4, title: 'Cầu Ô Bắc Nhịp', level: 'Trung cát', desc: 'Có cơ hội gặp gỡ người đồng điệu trong một buổi tụ họp đầu năm. Cởi mở chia sẻ câu chuyện vui sẽ mang lại bất ngờ đẹp.', luckyNum: '22', luckyColor: 'Đỏ son' },
+          { num: 5, title: 'Tĩnh Tâm An Hòa', level: 'Bình', desc: 'Khoảng thời gian bình yên để chăm chút cảm xúc của chính mình. Khi lòng thư thái, những mối quan hệ tốt đẹp tự khắc tìm đến.', luckyNum: '11', luckyColor: 'Xanh ngọc' }
+        ]
+      },
+      'su-nghiep': {
+        label: 'Sự nghiệp',
+        fortunes: [
+          { num: 6, title: 'Bút Hoa Khai Sáng', level: 'Thượng cát', desc: 'Ý tưởng mới mẻ được đồng nghiệp và bạn bè ủng hộ nhiệt tình. Đây là dịp tốt để bắt đầu kế hoạch học hỏi hoặc sáng tạo bạn ấp ủ.', luckyNum: '08', luckyColor: 'Vàng đèn lồng' },
+          { num: 7, title: 'Thuận Buồm Xuôi Gió', level: 'Thượng cát', desc: 'Công việc hanh thông, những nút thắt nhỏ dần được tháo gỡ. Sự chỉn chu và tinh thần hợp tác sẽ mang lại kết quả đáng tự hào.', luckyNum: '18', luckyColor: 'Xanh dương' },
+          { num: 8, title: 'Từng Bước Vững Chãi', level: 'Trung cát', desc: 'Thành quả đến từ sự bền bỉ mỗi ngày. Hãy sắp xếp ưu tiên rõ ràng, hoàn thành từng việc nhỏ để tích lũy đà tiến.', luckyNum: '04', luckyColor: 'Nâu đất' },
+          { num: 9, title: 'Quý Nhân Đồng Hành', level: 'Trung cát', desc: 'Một lời khuyên hữu ích từ người đi trước giúp bạn nhìn rõ hướng đi. Đừng ngại trao đổi và học hỏi thêm kỹ năng mới.', luckyNum: '27', luckyColor: 'Tím than' },
+          { num: 10, title: 'Tích Lũy Nội Lực', level: 'Bình', desc: 'Nhịp độ công việc ổn định, thích hợp để củng cố nền tảng và nghỉ ngơi hợp lý. Giữ tinh thần lạc quan sẽ giúp bạn sẵn sàng cho chặng mới.', luckyNum: '12', luckyColor: 'Trắng kem' }
+        ]
+      },
+      'tai-loc': {
+        label: 'Tài lộc',
+        fortunes: [
+          { num: 11, title: 'Kim Ngọc Mãn Đường', level: 'Thượng cát', desc: 'Vận khí đầu năm tươi sáng, mang lại nhiều niềm vui và lộc nhỏ bất ngờ. Sự hào phóng và chia sẻ niềm vui giúp lộc xuân thêm lan tỏa.', luckyNum: '88', luckyColor: 'Vàng ánh kim' },
+          { num: 12, title: 'Mưa Xuân Tưới Mát', level: 'Thượng cát', desc: 'Những nỗ lực chăm chỉ thời gian qua bắt đầu đơm hoa kết trái. Giữ thói quen cân đối và trân trọng từng thành quả nhỏ.', luckyNum: '68', luckyColor: 'Đỏ son' },
+          { num: 13, title: 'Lộc Biếc Đầu Cành', level: 'Trung cát', desc: 'Có tin vui nhỏ về quà tặng hoặc cơ hội hợp tác thú vị. Cứ bình tĩnh đón nhận và giữ sự minh bạch trong mọi việc.', luckyNum: '16', luckyColor: 'Xanh lá' },
+          { num: 14, title: 'An Nhiên Đủ Đầy', level: 'Trung cát', desc: 'Chi tiêu hài hòa giúp cuộc sống nhẹ nhàng, không lo âu. Một kế hoạch nhỏ cho năm mới sẽ giúp bạn thêm chủ động.', luckyNum: '05', luckyColor: 'Cam đất' },
+          { num: 15, title: 'Bình An Là Lộc', level: 'Bình', desc: 'Tài vận giữ ở mức êm đềm, ổn định. Niềm vui sum vầy bên người thân chính là món quà quý giá nhất dịp đầu xuân.', luckyNum: '10', luckyColor: 'Giấy kem' }
+        ]
+      },
+      'suc-khoe': {
+        label: 'Sức khỏe',
+        fortunes: [
+          { num: 16, title: 'Thân Tâm An Khang', level: 'Thượng cát', desc: 'Tinh thần phấn chấn, tràn đầy năng lượng tích cực cho năm mới. Duy trì thói quen dạo bộ hít thở không khí trong lành mỗi ngày nhé.', luckyNum: '03', luckyColor: 'Xanh lá mạ' },
+          { num: 17, title: 'Nắng Ấm Ban Mai', level: 'Thượng cát', desc: 'Nhịp sinh hoạt điều độ mang lại giấc ngủ ngon và tâm trạng vui tươi. Hãy tiếp tục lắng nghe cơ thể và giữ nụ cười rạng rỡ.', luckyNum: '19', luckyColor: 'Vàng nhạt' },
+          { num: 18, title: 'Suối Nguồn Tươi Mát', level: 'Trung cát', desc: 'Cơ thể đáp ứng tốt với những thay đổi tích cực như uống đủ nước và vận động nhẹ. Mỗi ngày một chút thư giãn sẽ giúp bạn thêm dẻo dai.', luckyNum: '07', luckyColor: 'Xanh ngọc lam' },
+          { num: 19, title: 'Thư Thái Nhẹ Lòng', level: 'Trung cát', desc: 'Bớt lo âu sẽ giúp tinh thần nhẹ nhõm hơn rất nhiều. Dành thời gian nghe nhạc hoặc trò chuyện cùng người thân để nạp lại năng lượng.', luckyNum: '21', luckyColor: 'Tím oải hương' },
+          { num: 20, title: 'Điều Độ Bình Yên', level: 'Bình', desc: 'Sức khỏe ổn định nhờ giữ nhịp sống cân bằng giữa làm việc và nghỉ ngơi. Chúc bạn luôn giữ được sự bình an trong từng khoảnh khắc.', luckyNum: '14', luckyColor: 'Kem ấm' }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 2. SAFE STORAGE (localStorage with in-memory fallback)
+    // =========================================================================
+    const STORAGE_KEY = 'xin_que_dau_nam_history_v1';
+    let memoryHistory = [];
+    let storageAvailable = true;
+
+    function loadHistory() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (err) {
+        storageAvailable = false;
+        return [...memoryHistory];
+      }
+    }
+
+    function saveHistory(items) {
+      memoryHistory = [...items];
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      } catch (err) {
+        storageAvailable = false;
+      }
+      updateHistoryBadge();
+    }
+
+    function addFortuneToHistory(topicLabel, fortune) {
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      const timeStr = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      const entry = {
+        id: Date.now(),
+        date: dateStr,
+        time: timeStr,
+        topic: topicLabel,
+        num: fortune.num,
+        title: fortune.title,
+        level: fortune.level,
+        luckyNum: fortune.luckyNum,
+        luckyColor: fortune.luckyColor
+      };
+      const list = loadHistory();
+      list.unshift(entry);
+      saveHistory(list.slice(0, 50));
+    }
+
+    function updateHistoryBadge() {
+      const list = loadHistory();
+      document.getElementById('history-badge').textContent = String(list.length);
+    }
+
+    // =========================================================================
+    // 3. STATE & PREFERENCES
+    // =========================================================================
+    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let isReducedMotion = reducedMotionQuery.matches;
+    reducedMotionQuery.addEventListener('change', (e) => { isReducedMotion = e.matches; });
+
+    const state = {
+      started: false,
+      playerName: 'Khách du xuân',
+      outfit: 'ao-dai-do',
+      topic: 'tinh-duyen',
+      shaking: false,
+      shakeTimer: 0,
+      nearAltar: false,
+      currentFortune: null
+    };
+
+    const keys = { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false };
+    const joystickInput = { x: 0, y: 0 };
+
+    // =========================================================================
+    // 4. THREE.JS SCENE SETUP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    let renderer, scene, camera;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch (err) {
+      document.getElementById('error-banner').classList.add('show');
+      throw err;
+    }
+
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x110d1f);
+    scene.fog = new THREE.FogExp2(0x110d1f, 0.032);
+
+    camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 4.5, 10.5);
+
+    // Lighting: warm night ambiance
+    const ambientLight = new THREE.AmbientLight(0x4a3b6e, 0.75);
+    scene.add(ambientLight);
+
+    const moonLight = new THREE.DirectionalLight(0xcfd8ff, 0.45);
+    moonLight.position.set(-8, 14, 10);
+    moonLight.castShadow = true;
+    moonLight.shadow.mapSize.width = 1024;
+    moonLight.shadow.mapSize.height = 1024;
+    scene.add(moonLight);
+
+    // Moon & Stars
+    const moonMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1.1, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+    );
+    moonMesh.position.set(-10, 13, -18);
+    scene.add(moonMesh);
+
+    const starGeo = new THREE.BufferGeometry();
+    const starVerts = [];
+    for (let i = 0; i < 180; i++) {
+      starVerts.push((Math.random() - 0.5) * 60, 8 + Math.random() * 18, (Math.random() - 0.5) * 60);
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffe8a3, size: 0.14 })));
+
+    // Ground & Stone Path
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 24),
+      new THREE.MeshStandardMaterial({ color: 0x262038, roughness: 0.92 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const pathMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 13),
+      new THREE.MeshStandardMaterial({ color: 0x453b59, roughness: 0.85 })
+    );
+    pathMesh.rotation.x = -Math.PI / 2;
+    pathMesh.position.set(0, 0.01, 1.5);
+    pathMesh.receiveShadow = true;
+    scene.add(pathMesh);
+
+    // Collision obstacles (2D AABB: minX, maxX, minZ, maxZ)
+    const obstacles = [];
+    function addObstacle(minX, maxX, minZ, maxZ) {
+      obstacles.push({ minX, maxX, minZ, maxZ });
+    }
+
+    // Courtyard Walls
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x3b2c44, roughness: 0.85 });
+    const wallTrimMat = new THREE.MeshStandardMaterial({ color: 0x9e281b, roughness: 0.7 });
+    function buildWall(x, z, w, d) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 1.6, d), wallMat);
+      wall.position.set(x, 0.8, z);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      scene.add(wall);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.18, d + 0.1), wallTrimMat);
+      trim.position.set(x, 1.65, z);
+      scene.add(trim);
+    }
+    buildWall(0, -8.5, 18, 0.5);   // North wall
+    buildWall(-9, 0, 0.5, 17.5);   // West wall
+    buildWall(9, 0, 0.5, 17.5);    // East wall
+    buildWall(-5.5, 8.5, 7, 0.5);  // South-west wall
+    buildWall(5.5, 8.5, 7, 0.5);   // South-east wall
+    // Gate threshold wall (keep player inside courtyard)
+    addObstacle(-9.5, 9.5, 8.1, 9.2);
+
+    // Temple Gate (Cổng đền) at z = 7.5
+    const redPillarMat = new THREE.MeshStandardMaterial({ color: 0xc93b2b, roughness: 0.55 });
+    const darkRoofMat = new THREE.MeshStandardMaterial({ color: 0x22192e, roughness: 0.75 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf5c542, roughness: 0.35, metalness: 0.4 });
+
+    [-2.0, 2.0].forEach((px) => {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 3.6, 12), redPillarMat);
+      pillar.position.set(px, 1.8, 7.5);
+      pillar.castShadow = true;
+      scene.add(pillar);
+      addObstacle(px - 0.35, px + 0.35, 7.15, 7.85);
+    });
+    const gateBeam = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.45, 0.55), redPillarMat);
+    gateBeam.position.set(0, 3.4, 7.5);
+    scene.add(gateBeam);
+    const gateRoof = new THREE.Mesh(new THREE.ConeGeometry(3.8, 1.2, 4), darkRoofMat);
+    gateRoof.rotation.y = Math.PI / 4;
+    gateRoof.scale.set(1.2, 1, 0.45);
+    gateRoof.position.set(0, 4.15, 7.5);
+    scene.add(gateRoof);
+
+    // 2 Lantern Posts (Đèn lồng)
+    const lanterns = [];
+    [-3.1, 3.1].forEach((lx) => {
+      const group = new THREE.Group();
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 2.8, 10), wallMat);
+      post.position.y = 1.4;
+      post.castShadow = true;
+      group.add(post);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(lx < 0 ? 0.7 : -0.7, 0.08, 0.08), wallMat);
+      arm.position.set(lx < 0 ? 0.32 : -0.32, 2.75, 0);
+      group.add(arm);
+
+      const lanternPivot = new THREE.Group();
+      lanternPivot.position.set(lx < 0 ? 0.62 : -0.62, 2.72, 0);
+
+      const lanternBody = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 14, 12),
+        new THREE.MeshStandardMaterial({
+          color: 0xc93b2b,
+          emissive: 0xf5a623,
+          emissiveIntensity: 0.9,
+          roughness: 0.4
+        })
+      );
+      lanternBody.scale.set(1, 1.25, 1);
+      lanternBody.position.y = -0.35;
+      lanternPivot.add(lanternBody);
+
+      const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.08, 12), goldMat);
+      capTop.position.y = -0.02;
+      lanternPivot.add(capTop);
+
+      const lanternLight = new THREE.PointLight(0xffb84d, 3.2, 11);
+      lanternLight.position.set(0, -0.35, 0);
+      lanternPivot.add(lanternLight);
+
+      group.add(lanternPivot);
+      group.position.set(lx, 0, 1.5);
+      scene.add(group);
+      lanterns.push(lanternPivot);
+      addObstacle(lx - 0.35, lx + 0.35, 1.15, 1.85);
+    });
+
+    // Altar Table & Fortune Stick Tube (Bàn thờ & Ống xăm) at (0, 0, -4.6)
+    const ALTAR_POS = new THREE.Vector3(0, 0, -4.6);
+    const altarGroup = new THREE.Group();
+    altarGroup.position.copy(ALTAR_POS);
+
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.18, 1.3), redPillarMat);
+    tableTop.position.y = 1.05;
+    tableTop.castShadow = true;
+    tableTop.receiveShadow = true;
+    altarGroup.add(tableTop);
+
+    const tableBody = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.96, 1.05), new THREE.MeshStandardMaterial({ color: 0x6e1c14, roughness: 0.7 }));
+    tableBody.position.y = 0.5;
+    tableBody.castShadow = true;
+    altarGroup.add(tableBody);
+
+    const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.07, 1.35), goldMat);
+    goldTrim.position.y = 1.12;
+    altarGroup.add(goldTrim);
+
+    // Incense burner
+    const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.24, 14), goldMat);
+    burner.position.set(-0.65, 1.26, 0.15);
+    altarGroup.add(burner);
+
+    // Warm altar light
+    const altarLight = new THREE.PointLight(0xffbe55, 4.0, 12);
+    altarLight.position.set(0, 2.3, 0.6);
+    altarGroup.add(altarLight);
+
+    // Fortune Stick Tube (Ống xăm)
+    const tubeGroup = new THREE.Group();
+    tubeGroup.position.set(0.35, 1.14, 0.22);
+
+    const bambooMat = new THREE.MeshStandardMaterial({ color: 0xb87b38, roughness: 0.6 });
+    const tubeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.48, 16), bambooMat);
+    tubeMesh.position.y = 0.24;
+    tubeMesh.castShadow = true;
+    tubeGroup.add(tubeMesh);
+
+    const tubeBand = new THREE.Mesh(new THREE.CylinderGeometry(0.146, 0.146, 0.06, 16), redPillarMat);
+    tubeBand.position.y = 0.36;
+    tubeGroup.add(tubeBand);
+
+    // Sticks inside tube
+    const stickMat = new THREE.MeshStandardMaterial({ color: 0xf7efe0, roughness: 0.5 });
+    for (let i = 0; i < 9; i++) {
+      const stick = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.52, 0.015), stickMat);
+      const angle = (i / 9) * Math.PI * 2;
+      stick.position.set(Math.cos(angle) * 0.055, 0.36, Math.sin(angle) * 0.055);
+      stick.rotation.z = (Math.random() - 0.5) * 0.22;
+      stick.rotation.x = (Math.random() - 0.5) * 0.22;
+      tubeGroup.add(stick);
+    }
+
+    // Flying stick for animation
+    const flyingStick = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.62, 0.022), new THREE.MeshStandardMaterial({ color: 0xf5c542, emissive: 0x442200 }));
+    flyingStick.visible = false;
+    tubeGroup.add(flyingStick);
+
+    altarGroup.add(tubeGroup);
+    scene.add(altarGroup);
+    addObstacle(-1.55, 1.55, -5.35, -3.85);
+
+    // =========================================================================
+    // 5. PLAYER AVATAR & FLOATING NAME TAG (US1)
+    // =========================================================================
+    const OUTFIT_STYLES = {
+      'ao-dai-do': { body: 0xc93b2b, lower: 0xf7efe0, accent: 0xf5c542, hat: false },
+      'ao-dai-vang': { body: 0xf5c542, lower: 0xf7efe0, accent: 0xc93b2b, hat: false },
+      'ao-tu-than': { body: 0x7a4224, lower: 0x231d2b, accent: 0xe05a6d, hat: true },
+      'hien-dai': { body: 0x3c5296, lower: 0x242138, accent: 0xf5c542, hat: false }
+    };
+
+    const playerGroup = new THREE.Group();
+    playerGroup.position.set(0, 0, 4.8);
+    scene.add(playerGroup);
+
+    const avatarRig = new THREE.Group();
+    playerGroup.add(avatarRig);
+
+    let nameSprite = null;
+
+    function createNameTag(name) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = 'rgba(22, 18, 36, 0.85)';
+      ctx.strokeStyle = '#f5c542';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(24, 24, 464, 80, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f7efe0';
+      ctx.font = 'bold 42px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(name, 256, 65, 420);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(2.1, 0.52, 1);
+      sprite.position.set(0, 2.35, 0);
+      return sprite;
+    }
+
+    let leftLeg, rightLeg, leftArm, rightArm;
+    function buildPlayerMesh(outfitKey, playerName) {
+      while (avatarRig.children.length > 0) avatarRig.remove(avatarRig.children[0]);
+      if (nameSprite) playerGroup.remove(nameSprite);
+
+      const style = OUTFIT_STYLES[outfitKey] || OUTFIT_STYLES['ao-dai-do'];
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf2ccb0, roughness: 0.7 });
+      const bodyMat = new THREE.MeshStandardMaterial({ color: style.body, roughness: 0.65 });
+      const lowerMat = new THREE.MeshStandardMaterial({ color: style.lower, roughness: 0.75 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: style.accent, roughness: 0.5 });
+
+      // Legs
+      leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.65, 0.18), lowerMat);
+      leftLeg.position.set(-0.14, 0.325, 0);
+      leftLeg.castShadow = true;
+      avatarRig.add(leftLeg);
+
+      rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.65, 0.18), lowerMat);
+      rightLeg.position.set(0.14, 0.325, 0);
+      rightLeg.castShadow = true;
+      avatarRig.add(rightLeg);
+
+      // Torso / Robe
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.85, 12), bodyMat);
+      torso.position.y = 1.02;
+      torso.castShadow = true;
+      avatarRig.add(torso);
+
+      const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.27, 0.12, 12), accentMat);
+      sash.position.y = 0.98;
+      avatarRig.add(sash);
+
+      // Arms
+      leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.58, 0.14), bodyMat);
+      leftArm.position.set(-0.34, 1.05, 0);
+      leftArm.castShadow = true;
+      avatarRig.add(leftArm);
+
+      rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.58, 0.14), bodyMat);
+      rightArm.position.set(0.34, 1.05, 0);
+      rightArm.castShadow = true;
+      avatarRig.add(rightArm);
+
+      // Head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), skinMat);
+      head.position.y = 1.65;
+      head.castShadow = true;
+      avatarRig.add(head);
+
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.23, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: 0x1a1520 }));
+      hair.position.y = 1.67;
+      avatarRig.add(hair);
+
+      if (style.hat) {
+        const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.4, 0.08, 18), new THREE.MeshStandardMaterial({ color: 0xd9b36c }));
+        hat.position.y = 1.88;
+        avatarRig.add(hat);
+      }
+
+      nameSprite = createNameTag(playerName);
+      playerGroup.add(nameSprite);
+    }
+
+    // =========================================================================
+    // 6. COLLISION & MOVEMENT (US2)
+    // =========================================================================
+    function collidesAt(x, z) {
+      const r = 0.42;
+      if (x < -8.3 || x > 8.3 || z < -7.9 || z > 8.1) return true;
+      for (const ob of obstacles) {
+        if (x + r > ob.minX && x - r < ob.maxX && z + r > ob.minZ && z - r < ob.maxZ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // =========================================================================
+    // 7. UI EVENT HANDLERS (Setup, Topic, Shake, Fortune Card, Canvas Export, History)
+    // =========================================================================
+    const setupModal = document.getElementById('setup-modal');
+    const fortuneModal = document.getElementById('fortune-modal');
+    const historyModal = document.getElementById('history-modal');
+    const hud = document.getElementById('hud');
+    const interactPanel = document.getElementById('interact-panel');
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    // Outfit selection
+    document.querySelectorAll('.outfit-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.outfit-card').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+        btn.setAttribute('aria-pressed', 'true');
+        state.outfit = btn.dataset.outfit;
+      });
+    });
+
+    // Enter temple
+    document.getElementById('setup-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rawName = document.getElementById('player-name').value.trim();
+      state.playerName = rawName || 'Khách du xuân';
+      buildPlayerMesh(state.outfit, state.playerName);
+      setupModal.classList.remove('open');
+      hud.classList.add('active');
+      hud.setAttribute('aria-hidden', 'false');
+      state.started = true;
+      updateHistoryBadge();
+    });
+
+    // Topic selection
+    document.querySelectorAll('.topic-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.topic-pill').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+        btn.setAttribute('aria-pressed', 'true');
+        state.topic = btn.dataset.topic;
+      });
+    });
+
+    // Shake fortune tube
+    document.getElementById('shake-btn').addEventListener('click', () => {
+      if (state.shaking || !state.nearAltar) return;
+      state.shaking = true;
+      state.shakeTimer = isReducedMotion ? 0.25 : 1.65;
+      flyingStick.visible = true;
+      flyingStick.position.set(0, 0.25, 0);
+      flyingStick.rotation.set(0, 0, 0);
+      document.getElementById('shake-btn').disabled = true;
+    });
+
+    function revealFortune() {
+      const topicObj = TOPICS[state.topic] || TOPICS['tinh-duyen'];
+      const list = topicObj.fortunes;
+      const picked = list[Math.floor(Math.random() * list.length)];
+      state.currentFortune = { topicLabel: topicObj.label, ...picked };
+
+      document.getElementById('fortune-topic-el').textContent = topicObj.label;
+      document.getElementById('fortune-num-el').textContent = `Quẻ số ${String(picked.num).padStart(2, '0')}`;
+      document.getElementById('fortune-level-el').textContent = picked.level;
+      document.getElementById('fortune-title-el').textContent = picked.title;
+      document.getElementById('fortune-desc-el').textContent = picked.desc;
+      document.getElementById('fortune-lucky-num').textContent = picked.luckyNum;
+      document.getElementById('fortune-lucky-color').textContent = picked.luckyColor;
+
+      addFortuneToHistory(topicObj.label, picked);
+      fortuneModal.classList.add('open');
+      document.getElementById('shake-btn').disabled = false;
+    }
+
+    document.getElementById('retry-btn').addEventListener('click', () => {
+      fortuneModal.classList.remove('open');
+    });
+
+    // Save fortune image (pure Canvas 2D, no external libs)
+    document.getElementById('save-img-btn').addEventListener('click', async () => {
+      if (!state.currentFortune) return;
+      const f = state.currentFortune;
+      const c = document.createElement('canvas');
+      c.width = 720;
+      c.height = 960;
+      const ctx = c.getContext('2d');
+
+      // Background
+      ctx.fillStyle = '#161224';
+      ctx.fillRect(0, 0, 720, 960);
+
+      // Cream paper card
+      ctx.fillStyle = '#f7efe0';
+      ctx.beginPath();
+      ctx.roundRect(40, 40, 640, 880, 24);
+      ctx.fill();
+
+      ctx.strokeStyle = '#c93b2b';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.roundRect(60, 60, 600, 840, 16);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f5c542';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(74, 74, 572, 812, 12);
+      ctx.stroke();
+
+      // Header
+      ctx.fillStyle = '#c93b2b';
+      ctx.font = 'bold 34px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('XIN QUẺ ĐẦU NĂM', 360, 140);
+
+      ctx.fillStyle = '#2b1d14';
+      ctx.font = 'bold 26px system-ui, sans-serif';
+      ctx.fillText(`${f.topicLabel}  •  Quẻ số ${String(f.num).padStart(2, '0')}  •  ${f.level}`, 360, 200);
+
+      // Divider
+      ctx.strokeStyle = '#f5c542';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(150, 235);
+      ctx.lineTo(570, 235);
+      ctx.stroke();
+
+      // Title
+      ctx.fillStyle = '#9e281b';
+      ctx.font = 'bold 46px system-ui, sans-serif';
+      ctx.fillText(f.title, 360, 315, 520);
+
+      // Wrapped description
+      ctx.fillStyle = '#2b1d14';
+      ctx.font = '28px system-ui, sans-serif';
+      const words = f.desc.split(' ');
+      let line = '';
+      let y = 400;
+      for (const word of words) {
+        const testLine = line + word + ' ';
+        if (ctx.measureText(testLine).width > 500 && line !== '') {
+          ctx.fillText(line.trim(), 360, y);
+          line = word + ' ';
+          y += 44;
+        } else {
+          line = testLine;
+        }
+      }
+      if (line) ctx.fillText(line.trim(), 360, y);
+
+      // Lucky box
+      ctx.fillStyle = 'rgba(201, 59, 43, 0.08)';
+      ctx.beginPath();
+      ctx.roundRect(120, 640, 480, 120, 16);
+      ctx.fill();
+
+      ctx.fillStyle = '#2b1d14';
+      ctx.font = 'bold 28px system-ui, sans-serif';
+      ctx.fillText(`Số may mắn: ${f.luckyNum}`, 360, 688);
+      ctx.fillText(`Màu hợp: ${f.luckyColor}`, 360, 734);
+
+      // Footer
+      ctx.fillStyle = '#6b5344';
+      ctx.font = 'italic 22px system-ui, sans-serif';
+      ctx.fillText(`Người xin: ${state.playerName} • Chỉ để giải trí`, 360, 845);
+
+      const fileName = `xin-que-so-${String(f.num).padStart(2, '0')}.png`;
+      c.toBlob(async (blob) => {
+        if (!blob) return;
+        const file = new File([blob], fileName, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: `Xin quẻ đầu năm - ${f.title}` });
+            showToast('Đã chia sẻ ảnh quẻ!');
+            return;
+          } catch (_) {
+            // Fall through to download
+          }
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Đã lưu ảnh lá quẻ!');
+      }, 'image/png');
+    });
+
+    // History Modal
+    function renderHistory() {
+      const list = loadHistory();
+      const containerEl = document.getElementById('history-list');
+      document.getElementById('storage-warning').style.display = storageAvailable ? 'none' : 'block';
+
+      if (list.length === 0) {
+        containerEl.innerHTML = '<p class="history-empty">Bạn chưa xin quẻ nào. Hãy đi đến bàn thờ và bấm "Lắc ống xăm" nhé!</p>';
+        return;
+      }
+
+      containerEl.innerHTML = list.map((item) => `
+        <div class="history-item">
+          <div class="history-item-top">
+            <span>📅 ${item.date} ${item.time} • ${item.topic}</span>
+            <span><strong>${item.level}</strong></span>
+          </div>
+          <p class="history-item-title">Quẻ số ${String(item.num).padStart(2, '0')}: ${item.title}</p>
+          <small style="color: var(--muted);">Số may mắn: ${item.luckyNum} • Màu hợp: ${item.luckyColor}</small>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('open-history-btn').addEventListener('click', () => {
+      renderHistory();
+      historyModal.classList.add('open');
+    });
+    document.getElementById('close-history-btn').addEventListener('click', () => {
+      historyModal.classList.remove('open');
+    });
+    document.getElementById('clear-history-btn').addEventListener('click', () => {
+      saveHistory([]);
+      renderHistory();
+      showToast('Đã xóa lịch sử quẻ');
+    });
+
+    // Keyboard listeners
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w') keys.w = true;
+      if (k === 'a') keys.a = true;
+      if (k === 's') keys.s = true;
+      if (k === 'd') keys.d = true;
+      if (e.key === 'ArrowUp') { keys.up = true; if (state.started) e.preventDefault(); }
+      if (e.key === 'ArrowDown') { keys.down = true; if (state.started) e.preventDefault(); }
+      if (e.key === 'ArrowLeft') { keys.left = true; if (state.started) e.preventDefault(); }
+      if (e.key === 'ArrowRight') { keys.right = true; if (state.started) e.preventDefault(); }
+    });
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w') keys.w = false;
+      if (k === 'a') keys.a = false;
+      if (k === 's') keys.s = false;
+      if (k === 'd') keys.d = false;
+      if (e.key === 'ArrowUp') keys.up = false;
+      if (e.key === 'ArrowDown') keys.down = false;
+      if (e.key === 'ArrowLeft') keys.left = false;
+      if (e.key === 'ArrowRight') keys.right = false;
+    });
+
+    // Virtual Joystick (Pointer Events)
+    const joyZone = document.getElementById('joystick-zone');
+    const joyKnob = document.getElementById('joystick-knob');
+    let joyPointerId = null;
+
+    function updateJoystick(clientX, clientY) {
+      const rect = joyZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.36;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      joystickInput.x = dx / maxR;
+      joystickInput.y = dy / maxR;
+    }
+
+    joyZone.addEventListener('pointerdown', (e) => {
+      joyPointerId = e.pointerId;
+      joyZone.setPointerCapture(e.pointerId);
+      updateJoystick(e.clientX, e.clientY);
+    });
+    joyZone.addEventListener('pointermove', (e) => {
+      if (e.pointerId === joyPointerId) updateJoystick(e.clientX, e.clientY);
+    });
+    function resetJoystick(e) {
+      if (e.pointerId === joyPointerId) {
+        joyPointerId = null;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+        joystickInput.x = 0;
+        joystickInput.y = 0;
+      }
+    }
+    joyZone.addEventListener('pointerup', resetJoystick);
+    joyZone.addEventListener('pointercancel', resetJoystick);
+
+    // Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 8. ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    let walkPhase = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      // Gentle lantern sway
+      if (!isReducedMotion) {
+        lanterns.forEach((l, idx) => {
+          l.rotation.z = Math.sin(elapsed * 1.4 + idx) * 0.05;
+        });
+      }
+
+      if (state.started && !fortuneModal.classList.contains('open') && !historyModal.classList.contains('open')) {
+        // Movement vector
+        let mx = joystickInput.x;
+        let mz = joystickInput.y;
+        if (keys.a || keys.left) mx -= 1;
+        if (keys.d || keys.right) mx += 1;
+        if (keys.w || keys.up) mz -= 1;
+        if (keys.s || keys.down) mz += 1;
+
+        const len = Math.hypot(mx, mz);
+        if (len > 0.08 && !state.shaking) {
+          mx /= Math.max(1, len);
+          mz /= Math.max(1, len);
+          const speed = 3.8 * dt;
+
+          const nextX = playerGroup.position.x + mx * speed;
+          if (!collidesAt(nextX, playerGroup.position.z)) {
+            playerGroup.position.x = nextX;
+          }
+          const nextZ = playerGroup.position.z + mz * speed;
+          if (!collidesAt(playerGroup.position.x, nextZ)) {
+            playerGroup.position.z = nextZ;
+          }
+
+          // Face movement direction
+          const targetRot = Math.atan2(mx, mz);
+          avatarRig.rotation.y = targetRot;
+
+          // Walk animation
+          if (!isReducedMotion && leftLeg && rightLeg) {
+            walkPhase += dt * 10;
+            leftLeg.rotation.x = Math.sin(walkPhase) * 0.5;
+            rightLeg.rotation.x = -Math.sin(walkPhase) * 0.5;
+            leftArm.rotation.x = -Math.sin(walkPhase) * 0.4;
+            rightArm.rotation.x = Math.sin(walkPhase) * 0.4;
+          }
+        } else if (leftLeg && rightLeg) {
+          leftLeg.rotation.x = 0;
+          rightLeg.rotation.x = 0;
+          leftArm.rotation.x = 0;
+          rightArm.rotation.x = 0;
+        }
+
+        // Proximity to altar/tube (< 2.0m from front of altar)
+        const interactionPoint = new THREE.Vector3(0, 0, -3.4);
+        const dist = playerGroup.position.distanceTo(interactionPoint);
+        state.nearAltar = dist < 2.0;
+
+        if (state.nearAltar) {
+          interactPanel.classList.add('visible');
+          document.getElementById('hud-distance-hint').textContent = 'Bạn đang ở trước bàn thờ — hãy chọn chủ đề và lắc ống xăm.';
+        } else {
+          interactPanel.classList.remove('visible');
+          document.getElementById('hud-distance-hint').textContent = `Tiến gần bàn thờ để xin quẻ (${dist.toFixed(1)}m).`;
+        }
+
+        // Shake & bow animation
+        if (state.shaking) {
+          state.shakeTimer -= dt;
+          if (!isReducedMotion) {
+            avatarRig.rotation.y = Math.PI; // face altar
+            avatarRig.position.y = -0.18;
+            avatarRig.rotation.x = 0.28;
+            tubeGroup.rotation.z = Math.sin(elapsed * 32) * 0.16;
+            tubeGroup.rotation.x = Math.cos(elapsed * 26) * 0.12;
+            const progress = 1 - Math.max(0, state.shakeTimer / 1.65);
+            flyingStick.position.y = 0.35 + Math.sin(progress * Math.PI) * 0.75;
+            flyingStick.position.z = progress * 0.45;
+            flyingStick.rotation.x = progress * 1.4;
+          }
+
+          if (state.shakeTimer <= 0) {
+            state.shaking = false;
+            avatarRig.position.y = 0;
+            avatarRig.rotation.x = 0;
+            tubeGroup.rotation.set(0, 0, 0);
+            flyingStick.visible = false;
+            revealFortune();
+          }
+        }
+
+        // Third-person camera follow
+        const desiredCam = new THREE.Vector3(
+          playerGroup.position.x * 0.65,
+          3.4,
+          Math.min(9.5, playerGroup.position.z + 4.8)
+        );
+        camera.position.lerp(desiredCam, isReducedMotion ? 1 : 0.08);
+        camera.lookAt(playerGroup.position.x, 1.25, playerGroup.position.z - 1.2);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
