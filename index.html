@@ -32,11 +32,21 @@
         </div>
 
         <div class="form-field">
-          <span class="form-label" id="outfit-label">Chọn trang phục</span>
-          <div id="outfit-options" class="outfit-grid" role="group" aria-labelledby="outfit-label"></div>
+          <span class="form-label">Bộ dựng sẵn</span>
+          <div id="preset-options" class="preset-row"></div>
         </div>
 
-        <button type="submit" id="enter-chua-btn" class="btn btn-primary" style="width:100%;">
+        <div class="form-field">
+          <div id="wardrobe-tabs" class="tab-row" role="tablist" aria-label="Tùy chỉnh nhân vật"></div>
+          <div id="wardrobe-panel" class="swatch-grid"></div>
+        </div>
+
+        <div class="wardrobe-actions">
+          <button type="button" id="random-avatar-btn" class="btn btn-secondary">🎲 Ngẫu nhiên</button>
+          <button type="button" id="reset-avatar-btn" class="btn btn-secondary">↺ Đặt lại</button>
+        </div>
+
+        <button type="submit" id="enter-chua-btn" class="btn btn-primary" style="width:100%;margin-top:10px;">
           Vào chùa
         </button>
       </form>
@@ -46,15 +56,27 @@
   <!-- HUD trong chùa -->
   <div id="hud-layer">
     <div class="hud-top">
-      <div class="glass-panel hud-status">
-        <h2>🏮 Chùa Linh</h2>
-        <p id="hud-hint">Đi dạo quanh chùa và tiến lại gần các gian để tương tác.</p>
+      <div class="hud-left-col">
+        <div class="glass-panel hud-status">
+          <h2>🏮 Chùa Linh</h2>
+          <p id="hud-hint">Đi dạo quanh chùa và tiến lại gần các gian để tương tác.</p>
+        </div>
+        <div id="minimap-box" class="glass-panel minimap-card">
+          <div class="minimap-header">
+            <span id="zone-badge" class="zone-badge">📍 Chùa Linh</span>
+          </div>
+          <canvas id="minimap-canvas" width="144" height="108" aria-label="Bản đồ nhỏ"></canvas>
+        </div>
       </div>
+
       <div class="hud-actions-group">
         <div class="zoom-controls" role="group" aria-label="Thu nhỏ phóng to góc nhìn">
           <button type="button" id="zoom-in-btn" class="btn btn-secondary zoom-btn" aria-label="Phóng to">+</button>
           <button type="button" id="zoom-out-btn" class="btn btn-secondary zoom-btn" aria-label="Thu nhỏ">−</button>
         </div>
+        <button type="button" id="overview-btn" class="btn btn-secondary" aria-pressed="false">
+          🔭 Toàn cảnh
+        </button>
         <button type="button" id="open-setup-btn" class="btn btn-secondary">
           👤 Đổi đồ / Tên
         </button>

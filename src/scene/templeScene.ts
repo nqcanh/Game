@@ -7,18 +7,22 @@ export interface TempleSceneContext {
   renderer: THREE.WebGLRenderer;
   obstacles: CircleObstacle[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
-  update(elapsed: number, reducedMotion: boolean): void;
+  update(elapsed: number, cameraPos: THREE.Vector3, playerPos: THREE.Vector3, reducedMotion: boolean): void;
   resize(): void;
 }
 
-function createTiledFloorTexture(): THREE.CanvasTexture {
+function createWarmStoneFloorTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#241311';
+  // Sàn đá/gỗ sáng ấm với hoa văn nhẹ
+  ctx.fillStyle = '#a88462';
   ctx.fillRect(0, 0, 256, 256);
-  ctx.strokeStyle = '#3c201b';
+  ctx.fillStyle = '#b6926f';
+  ctx.fillRect(4, 4, 120, 120);
+  ctx.fillRect(132, 132, 120, 120);
+  ctx.strokeStyle = '#7d5a3c';
   ctx.lineWidth = 3;
   for (let i = 0; i <= 256; i += 64) {
     ctx.beginPath();
@@ -33,7 +37,7 @@ function createTiledFloorTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(10, 10);
+  tex.repeat.set(11, 11);
   return tex;
 }
 
@@ -43,9 +47,9 @@ function createGlowSpriteTexture(): THREE.CanvasTexture {
   c.height = 128;
   const ctx = c.getContext('2d')!;
   const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
-  grad.addColorStop(0, 'rgba(255, 220, 130, 0.95)');
-  grad.addColorStop(0.35, 'rgba(232, 140, 50, 0.45)');
-  grad.addColorStop(1, 'rgba(200, 55, 45, 0)');
+  grad.addColorStop(0, 'rgba(255, 232, 160, 0.95)');
+  grad.addColorStop(0.4, 'rgba(240, 165, 70, 0.45)');
+  grad.addColorStop(1, 'rgba(200, 70, 50, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
@@ -53,34 +57,34 @@ function createGlowSpriteTexture(): THREE.CanvasTexture {
 
 export function createFloatingSignSprite(title: string, subtitle?: string): THREE.Sprite {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = subtitle ? 160 : 120;
+  c.width = 480;
+  c.height = subtitle ? 144 : 108;
   const ctx = c.getContext('2d')!;
 
-  ctx.fillStyle = 'rgba(26, 12, 9, 0.88)';
+  ctx.fillStyle = 'rgba(34, 16, 11, 0.85)';
   ctx.strokeStyle = '#e8b04a';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.roundRect(16, 14, c.width - 32, c.height - 28, 22);
+  ctx.roundRect(14, 12, c.width - 28, c.height - 24, 20);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = '#f3ead6';
-  ctx.font = 'bold 40px "Times New Roman", Times, serif';
+  ctx.font = 'bold 36px "Times New Roman", Times, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(title, 256, subtitle ? 58 : c.height / 2, 440);
+  ctx.fillText(title, 240, subtitle ? 52 : c.height / 2, 410);
 
   if (subtitle) {
     ctx.fillStyle = '#e8b04a';
-    ctx.font = 'bold 25px "Times New Roman", Times, serif';
-    ctx.fillText(subtitle, 256, 108, 440);
+    ctx.font = 'bold 23px "Times New Roman", Times, serif';
+    ctx.fillText(subtitle, 240, 98, 410);
   }
 
   const tex = new THREE.CanvasTexture(c);
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.5, subtitle ? 0.78 : 0.6, 1);
+  sprite.scale.set(2.2, subtitle ? 0.66 : 0.5, 1);
   return sprite;
 }
 
@@ -89,310 +93,313 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.45; // Tăng độ sáng tổng thể
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1a0c09);
-  scene.fog = new THREE.FogExp2(0x28110c, 0.024);
+  scene.background = new THREE.Color(0x8ec5ea); // Bầu trời ban ngày dịu sáng cho ngoại cảnh
+  scene.fog = new THREE.FogExp2(0xd8c3aa, 0.0045); // Sương mù cực nhẹ để nhìn rõ cả trong lẫn ngoài
 
-  const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 80);
-  camera.position.set(0, 3.2, 11);
+  const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 140);
+  camera.position.set(0, 3.6, 11.5);
 
   const obstacles: CircleObstacle[] = [];
-  const bounds = { minX: -9.8, maxX: 9.8, minZ: -9.6, maxZ: 9.8 };
+  // Biên di chuyển mở rộng: bao gồm Chùa Linh, Sân Tam Quan và Đại học FPT
+  const bounds = { minX: -12.0, maxX: 35.0, minZ: -10.5, maxZ: 34.0 };
 
-  // Warm ambient + hemisphere lighting
-  scene.add(new THREE.AmbientLight(0x5c2b20, 0.85));
-  scene.add(new THREE.HemisphereLight(0xffcf86, 0x26100c, 0.55));
+  // Ánh sáng nền sáng rõ + ấm áp
+  scene.add(new THREE.AmbientLight(0xffe9cf, 0.78));
+  scene.add(new THREE.HemisphereLight(0xfff5e4, 0x8b6748, 0.72));
 
-  // Glossy dark tiled floor
+  const sunLight = new THREE.DirectionalLight(0xfff0d6, 1.25);
+  sunLight.position.set(16, 26, 22);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 1024;
+  sunLight.shadow.mapSize.height = 1024;
+  sunLight.shadow.camera.near = 2;
+  sunLight.shadow.camera.far = 75;
+  sunLight.shadow.camera.left = -25;
+  sunLight.shadow.camera.right = 40;
+  sunLight.shadow.camera.top = 40;
+  sunLight.shadow.camera.bottom = -20;
+  scene.add(sunLight);
+
+  // Sàn gian chùa rộng 26x24 (z: -11.5 .. 12.5)
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(22, 22),
+    new THREE.PlaneGeometry(26, 24),
     new THREE.MeshStandardMaterial({
-      map: createTiledFloorTexture(),
-      roughness: 0.24,
-      metalness: 0.14
+      map: createWarmStoneFloorTexture(),
+      roughness: 0.45,
+      metalness: 0.08
     })
   );
   floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0, 0.5);
   floor.receiveShadow = true;
   scene.add(floor);
 
-  // Red carpet runner leading to main altar
+  // Thảm đỏ dẫn lên bàn thờ chính
   const carpet = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.6, 15.5),
-    new THREE.MeshStandardMaterial({ color: 0x8f1d16, roughness: 0.85 })
+    new THREE.PlaneGeometry(3.2, 18.5),
+    new THREE.MeshStandardMaterial({ color: 0xb93b2d, roughness: 0.78 })
   );
   carpet.rotation.x = -Math.PI / 2;
-  carpet.position.set(0, 0.01, 0.5);
+  carpet.position.set(0, 0.015, 1.8);
   carpet.receiveShadow = true;
   scene.add(carpet);
 
-  // Crimson walls with gold trim
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x9c241b, roughness: 0.72 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8b04a, roughness: 0.3, metalness: 0.65 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b1b12, roughness: 0.8 });
+  // Tông màu sáng ấm: đỏ gạch & vàng đồng ấm
+  const brickRedMat = new THREE.MeshStandardMaterial({ color: 0xb94735, roughness: 0.65 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6ac45, roughness: 0.32, metalness: 0.55 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6e4128, roughness: 0.72 });
 
   const addWall = (x: number, z: number, w: number, d: number) => {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 6.2, d), wallMat);
-    wall.position.set(x, 3.1, z);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 8.2, d), brickRedMat);
+    wall.position.set(x, 4.1, z);
     wall.receiveShadow = true;
     scene.add(wall);
 
-    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.22, d + 0.08), goldMat);
-    trimTop.position.set(x, 5.9, z);
+    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.28, d + 0.1), goldMat);
+    trimTop.position.set(x, 8.05, z);
     scene.add(trimTop);
 
-    const trimBase = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.28, d + 0.08), goldMat);
-    trimBase.position.set(x, 0.14, z);
+    const trimBase = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.32, d + 0.1), goldMat);
+    trimBase.position.set(x, 0.16, z);
     scene.add(trimBase);
   };
 
-  addWall(0, -10.8, 22, 0.5); // Back wall
-  addWall(-10.8, 0, 0.5, 22); // Left wall
-  addWall(10.8, 0, 0.5, 22);  // Right wall
-  addWall(-6.5, 10.8, 9, 0.5); // Front-left wall
-  addWall(6.5, 10.8, 9, 0.5);  // Front-right wall
+  // Tường bao gian chùa (mở cổng trước ở x: -3.2 .. 3.2 tại z = 12.2 để đi ra ngoài)
+  addWall(0, -11.5, 26, 0.5);   // Tường hậu
+  addWall(-13.0, 0.5, 0.5, 24); // Tường trái
+  addWall(13.0, 0.5, 0.5, 24);  // Tường phải
+  addWall(-8.1, 12.2, 9.8, 0.5); // Tường trước trái
+  addWall(8.1, 12.2, 9.8, 0.5);  // Tường trước phải
 
-  // Wooden ceiling + crossbeams
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(22, 22), woodMat);
+  // Vật cản tường trước (trừ lối đi cổng chùa x ∈ [-3.1, 3.1])
+  for (let wx = -12.5; wx <= -3.5; wx += 1.5) obstacles.push({ x: wx, z: 12.2, radius: 0.7 });
+  for (let wx = 3.5; wx <= 12.5; wx += 1.5) obstacles.push({ x: wx, z: 12.2, radius: 0.7 });
+  for (let wz = -11.0; wz <= 12.0; wz += 1.6) {
+    obstacles.push({ x: -12.7, z: wz, radius: 0.65 });
+    obstacles.push({ x: 12.7, z: wz, radius: 0.65 });
+  }
+
+  // Trần gỗ nâng cao (y = 8.4) + xà ngang gỗ
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(26, 24), woodMat);
   ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.y = 6.2;
+  ceiling.position.set(0, 8.4, 0.5);
   scene.add(ceiling);
 
-  for (let z = -8; z <= 8; z += 4) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(21.6, 0.35, 0.35), woodMat);
-    beam.position.set(0, 5.95, z);
+  for (let z = -9; z <= 11; z += 4) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(25.6, 0.42, 0.42), woodMat);
+    beam.position.set(0, 8.15, z);
     scene.add(beam);
   }
 
-  // Red pillars with gold rings
-  const pillarPositions: Array<[number, number]> = [
-    [-5.2, -5.5], [5.2, -5.5],
-    [-5.2, 0.5],  [5.2, 0.5],
-    [-5.2, 6.5],  [5.2, 6.5]
+  // Cột sơn đỏ gạch có vòng vàng — giãn khoảng cách (±6.8) và hỗ trợ làm mờ khi che camera
+  const pillarCoords: Array<[number, number]> = [
+    [-6.8, -6.5], [6.8, -6.5],
+    [-6.8, 0.5],  [6.8, 0.5],
+    [-6.8, 7.5],  [6.8, 7.5]
   ];
-  for (const [px, pz] of pillarPositions) {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 6.0, 16), wallMat);
-    pillar.position.set(px, 3.0, pz);
+  const fadeablePillars: Array<{ mesh: THREE.Mesh; x: number; z: number; mat: THREE.MeshStandardMaterial }> = [];
+  const ringInst = new THREE.InstancedMesh(new THREE.TorusGeometry(0.45, 0.065, 10, 22), goldMat, pillarCoords.length * 3);
+  const dummy = new THREE.Object3D();
+  let ringIdx = 0;
+
+  for (const [px, pz] of pillarCoords) {
+    const pMat = new THREE.MeshStandardMaterial({ color: 0xb94735, roughness: 0.62, transparent: true, opacity: 1 });
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 8.2, 16), pMat);
+    pillar.position.set(px, 4.1, pz);
     pillar.castShadow = true;
     scene.add(pillar);
+    fadeablePillars.push({ mesh: pillar, x: px, z: pz, mat: pMat });
 
-    for (const ry of [0.35, 2.8, 5.4]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.06, 10, 24), goldMat);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(px, ry, pz);
-      scene.add(ring);
+    for (const ry of [0.38, 4.0, 7.6]) {
+      dummy.position.set(px, ry, pz);
+      dummy.rotation.set(Math.PI / 2, 0, 0);
+      dummy.updateMatrix();
+      ringInst.setMatrixAt(ringIdx++, dummy.matrix);
     }
-
-    obstacles.push({ x: px, z: pz, radius: 0.65 });
+    obstacles.push({ x: px, z: pz, radius: 0.68 });
   }
+  scene.add(ringInst);
 
-  // Festive red & gold silk banners (Câu đối) on front-inner pillars
+  // Câu đối đỏ viền vàng trên 4 cột trong
   [
-    { x: -4.75, z: -5.5, rotY: Math.PI / 2 },
-    { x: 4.75, z: -5.5, rotY: -Math.PI / 2 },
-    { x: -4.75, z: 0.5, rotY: Math.PI / 2 },
-    { x: 4.75, z: 0.5, rotY: -Math.PI / 2 }
+    { x: -6.35, z: -6.5, rotY: Math.PI / 2 },
+    { x: 6.35, z: -6.5, rotY: -Math.PI / 2 },
+    { x: -6.35, z: 0.5, rotY: Math.PI / 2 },
+    { x: 6.35, z: 0.5, rotY: -Math.PI / 2 }
   ].forEach((b) => {
-    const banner = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 2.2, 0.04),
-      new THREE.MeshStandardMaterial({ color: 0xc8372d, roughness: 0.55 })
-    );
-    banner.position.set(b.x, 3.2, b.z);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.6, 0.05), brickRedMat);
+    banner.position.set(b.x, 4.0, b.z);
     banner.rotation.y = b.rotY;
     scene.add(banner);
 
-    const bannerBorder = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.24, 0.02), goldMat);
-    bannerBorder.position.set(b.x, 3.2, b.z);
-    bannerBorder.rotation.y = b.rotY;
-    scene.add(bannerBorder);
+    const border = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.64, 0.02), goldMat);
+    border.position.set(b.x, 4.0, b.z);
+    border.rotation.y = b.rotY;
+    scene.add(border);
   });
 
-  // Floating golden incense/lantern ember particles
-  const emberCount = 90;
-  const emberGeo = new THREE.BufferGeometry();
-  const emberPos = new Float32Array(emberCount * 3);
-  for (let i = 0; i < emberCount; i++) {
-    emberPos[i * 3] = (Math.random() - 0.5) * 18;
-    emberPos[i * 3 + 1] = 0.4 + Math.random() * 5.0;
-    emberPos[i * 3 + 2] = (Math.random() - 0.5) * 18;
-  }
-  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
-  const emberPoints = new THREE.Points(
-    emberGeo,
-    new THREE.PointsMaterial({ color: 0xf5d07d, size: 0.075, transparent: true, opacity: 0.72 })
-  );
-  scene.add(emberPoints);
-
-  // Hanging Red Lanterns at varied heights with additive glow sprites
+  // Đèn lồng treo nhiều độ cao (dùng InstancedMesh cho thân đèn + giới hạn 3 PointLight ấm để nhẹ máy)
   const glowTex = createGlowSpriteTexture();
-  const lanterns: THREE.Group[] = [];
   const lanternCoords: Array<[number, number, number]> = [
-    [-3.2, 4.7, -4.5], [3.2, 4.7, -4.5],
-    [-3.6, 4.3, 1.5],  [3.6, 4.3, 1.5],
-    [-3.0, 4.9, 6.8],  [3.0, 4.9, 6.8],
-    [0, 5.1, -1.5]
+    [-3.6, 5.8, -5.0], [3.6, 5.8, -5.0],
+    [-4.2, 5.2, 1.5],  [4.2, 5.2, 1.5],
+    [-3.6, 6.2, 8.2],  [3.6, 6.2, 8.2],
+    [0, 6.6, -1.5]
   ];
   const lanternBodyMat = new THREE.MeshStandardMaterial({
-    color: 0xc8372d,
-    emissive: 0xff7722,
-    emissiveIntensity: 0.95,
+    color: 0xd94232,
+    emissive: 0xff8c2b,
+    emissiveIntensity: 0.9,
     roughness: 0.4
   });
-
-  for (const [lx, ly, lz] of lanternCoords) {
-    const g = new THREE.Group();
-    g.position.set(lx, ly, lz);
-
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 6.2 - ly, 6), goldMat);
-    cord.position.y = (6.2 - ly) / 2;
-    g.add(cord);
-
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), lanternBodyMat);
-    body.scale.set(1, 1.25, 1);
-    g.add(body);
-
-    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.08, 12), goldMat);
-    capTop.position.y = 0.38;
-    g.add(capTop);
-    const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.14, 0.08, 12), goldMat);
-    capBot.position.y = -0.38;
-    g.add(capBot);
+  const lanternInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.36, 14, 12), lanternBodyMat, lanternCoords.length);
+  lanternCoords.forEach(([lx, ly, lz], i) => {
+    dummy.position.set(lx, ly, lz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1.25, 1);
+    dummy.updateMatrix();
+    lanternInst.setMatrixAt(i, dummy.matrix);
 
     const glow = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: glowTex,
-        color: 0xffb347,
+        color: 0xffc66d,
         blending: THREE.AdditiveBlending,
         transparent: true,
         depthWrite: false
       })
     );
-    glow.scale.set(2.2, 2.2, 1);
-    g.add(glow);
+    glow.position.set(lx, ly, lz);
+    glow.scale.set(2.8, 2.8, 1);
+    scene.add(glow);
+  });
+  scene.add(lanternInst);
 
-    const pt = new THREE.PointLight(0xffa94d, 4.2, 12, 1.6);
-    g.add(pt);
+  // Giới hạn 3 PointLight ấm có distance lớn để chiếu sáng đều cả gian mà không nặng máy
+  [
+    [0, 6.4, -2.0],
+    [-5.0, 5.6, 3.0],
+    [5.0, 5.6, 3.0]
+  ].forEach(([lx, ly, lz]) => {
+    const pt = new THREE.PointLight(0xffb85c, 5.5, 22, 1.3);
+    pt.position.set(lx, ly, lz);
+    scene.add(pt);
+  });
 
-    scene.add(g);
-    lanterns.push(g);
+  // Bụi sáng vàng nhẹ trong không khí linh thiêng
+  const emberCount = 85;
+  const emberGeo = new THREE.BufferGeometry();
+  const emberPos = new Float32Array(emberCount * 3);
+  for (let i = 0; i < emberCount; i++) {
+    emberPos[i * 3] = (Math.random() - 0.5) * 22;
+    emberPos[i * 3 + 1] = 0.5 + Math.random() * 6.5;
+    emberPos[i * 3 + 2] = (Math.random() - 0.5) * 20;
   }
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  const emberPoints = new THREE.Points(
+    emberGeo,
+    new THREE.PointsMaterial({ color: 0xffe49e, size: 0.08, transparent: true, opacity: 0.75 })
+  );
+  scene.add(emberPoints);
 
-  // Main Altar (Bàn thờ chính — giữa, trong cùng at z = -7.8)
+  // Bàn thờ chính ở phía trong cùng (z = -8.6)
   const altarGroup = new THREE.Group();
-  altarGroup.position.set(0, 0, -7.8);
+  altarGroup.position.set(0, 0, -8.6);
 
-  // Red backdrop
-  const backdrop = new THREE.Mesh(new THREE.BoxGeometry(5.8, 4.6, 0.2), wallMat);
-  backdrop.position.set(0, 2.5, -1.3);
+  const backdrop = new THREE.Mesh(new THREE.BoxGeometry(6.4, 5.2, 0.22), brickRedMat);
+  backdrop.position.set(0, 2.8, -1.4);
   altarGroup.add(backdrop);
 
-  // Gold altar columns & roof
-  [-2.2, 2.2].forEach((ax) => {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 4.2, 12), goldMat);
-    col.position.set(ax, 2.1, -0.8);
+  [-2.4, 2.4].forEach((ax) => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 4.8, 12), goldMat);
+    col.position.set(ax, 2.4, -0.8);
     altarGroup.add(col);
   });
-  const altarRoof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.1, 4), goldMat);
+  const altarRoof = new THREE.Mesh(new THREE.ConeGeometry(3.8, 1.2, 4), goldMat);
   altarRoof.rotation.y = Math.PI / 4;
   altarRoof.scale.set(1.3, 1, 0.5);
-  altarRoof.position.set(0, 4.5, -0.8);
+  altarRoof.position.set(0, 5.1, -0.8);
   altarGroup.add(altarRoof);
 
-  // Multi-layered altar tiers
-  const tier1 = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.0, 1.6), wallMat);
-  tier1.position.set(0, 0.5, 0);
+  const tier1 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.05, 1.7), brickRedMat);
+  tier1.position.set(0, 0.52, 0);
   tier1.castShadow = true;
   tier1.receiveShadow = true;
   altarGroup.add(tier1);
 
-  const tier1Gold = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.1, 1.7), goldMat);
-  tier1Gold.position.set(0, 1.02, 0);
+  const tier1Gold = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.12, 1.8), goldMat);
+  tier1Gold.position.set(0, 1.06, 0);
   altarGroup.add(tier1Gold);
 
-  const tier2 = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.55, 0.9), wallMat);
-  tier2.position.set(0, 1.32, -0.35);
+  const tier2 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.55, 0.95), brickRedMat);
+  tier2.position.set(0, 1.35, -0.35);
   altarGroup.add(tier2);
 
-  // Golden Buddha Statue
+  // Tượng vàng
   const statueGroup = new THREE.Group();
-  statueGroup.position.set(0, 1.6, -0.45);
-  const lotusBase = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.24, 16), goldMat);
-  lotusBase.position.y = 0.12;
-  statueGroup.add(lotusBase);
-  const statueBody = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.95, 16), goldMat);
-  statueBody.position.y = 0.65;
-  statueGroup.add(statueBody);
-  const statueHead = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), goldMat);
-  statueHead.position.y = 1.25;
-  statueGroup.add(statueHead);
+  statueGroup.position.set(0, 1.62, -0.45);
+  const lotus = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 0.24, 16), goldMat);
+  lotus.position.y = 0.12;
+  statueGroup.add(lotus);
+  const sBody = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.98, 16), goldMat);
+  sBody.position.y = 0.65;
+  statueGroup.add(sBody);
+  const sHead = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 16), goldMat);
+  sHead.position.y = 1.28;
+  statueGroup.add(sHead);
   const halo = new THREE.Mesh(
-    new THREE.RingGeometry(0.45, 0.56, 24),
-    new THREE.MeshBasicMaterial({ color: 0xffdf7a, side: THREE.DoubleSide })
+    new THREE.RingGeometry(0.46, 0.58, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffe484, side: THREE.DoubleSide })
   );
-  halo.position.set(0, 1.22, -0.15);
+  halo.position.set(0, 1.24, -0.15);
   statueGroup.add(halo);
   altarGroup.add(statueGroup);
 
-  // Purple & white flower vases
-  [-1.75, 1.75].forEach((fx) => {
+  // Hoa tím & trắng, trái cây, nến
+  [-1.85, 1.85].forEach((fx) => {
     const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.38, 12), goldMat);
-    vase.position.set(fx, 1.24, 0.2);
+    vase.position.set(fx, 1.26, 0.22);
     altarGroup.add(vase);
-
-    const flowerColors = [0x9b59b6, 0xf3ead6, 0x8e44ad];
-    for (let i = 0; i < 5; i++) {
-      const fl = new THREE.Mesh(
-        new THREE.SphereGeometry(0.08, 8, 8),
-        new THREE.MeshStandardMaterial({ color: flowerColors[i % flowerColors.length] })
-      );
-      fl.position.set(fx + (Math.random() - 0.5) * 0.22, 1.5 + Math.random() * 0.18, 0.2 + (Math.random() - 0.5) * 0.2);
+    [0x9b59b6, 0xf3ead6, 0x8e44ad].forEach((col, i) => {
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshStandardMaterial({ color: col }));
+      fl.position.set(fx + (i - 1) * 0.09, 1.54 + (i % 2) * 0.08, 0.22);
       altarGroup.add(fl);
-    }
+    });
   });
 
-  // Fruit platters
-  [-0.95, 0.95].forEach((px) => {
+  [-1.0, 1.0].forEach((px) => {
     const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.18, 0.08, 14), goldMat);
-    plate.position.set(px, 1.12, 0.45);
+    plate.position.set(px, 1.15, 0.45);
     altarGroup.add(plate);
-    const fruitColors = [0xe67e22, 0xc8372d, 0x2ecc71];
-    fruitColors.forEach((col, idx) => {
+    [0xe67e22, 0xc8372d, 0x2ecc71].forEach((col, idx) => {
       const fr = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), new THREE.MeshStandardMaterial({ color: col }));
-      fr.position.set(px + (idx - 1) * 0.09, 1.21, 0.45);
+      fr.position.set(px + (idx - 1) * 0.09, 1.24, 0.45);
       altarGroup.add(fr);
     });
   });
 
-  // Flickering altar candles
   const candleLights: THREE.PointLight[] = [];
-  [-1.3, 1.3].forEach((cx) => {
-    const candle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.05, 0.34, 10),
-      new THREE.MeshStandardMaterial({ color: 0xc8372d })
-    );
-    candle.position.set(cx, 1.24, 0.5);
+  [-1.35, 1.35].forEach((cx) => {
+    const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.34, 10), brickRedMat);
+    candle.position.set(cx, 1.26, 0.52);
     altarGroup.add(candle);
-
-    const flame = new THREE.Mesh(
-      new THREE.SphereGeometry(0.04, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffd266 })
-    );
-    flame.position.set(cx, 1.44, 0.5);
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffd266 }));
+    flame.position.set(cx, 1.46, 0.52);
     altarGroup.add(flame);
-
-    const light = new THREE.PointLight(0xffb84d, 3.2, 8);
+    const light = new THREE.PointLight(0xffb84d, 3.6, 12);
     light.position.set(cx, 1.65, 0.6);
     altarGroup.add(light);
     candleLights.push(light);
   });
 
   scene.add(altarGroup);
-  obstacles.push({ x: 0, z: -7.8, radius: 2.3 });
+  obstacles.push({ x: 0, z: -8.6, radius: 2.4 });
 
   return {
     scene,
@@ -400,18 +407,36 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
     renderer,
     obstacles,
     bounds,
-    update(elapsed: number, reducedMotion: boolean) {
+    update(elapsed: number, cameraPos: THREE.Vector3, playerPos: THREE.Vector3, reducedMotion: boolean) {
+      // Làm mờ cột nếu nằm giữa camera và nhân vật
+      const camToPlayer = new THREE.Vector2(playerPos.x - cameraPos.x, playerPos.z - cameraPos.z);
+      const segLenSq = camToPlayer.lengthSq();
+      for (const p of fadeablePillars) {
+        let occluded = false;
+        if (segLenSq > 0.01) {
+          const t = THREE.MathUtils.clamp(
+            ((p.x - cameraPos.x) * camToPlayer.x + (p.z - cameraPos.z) * camToPlayer.y) / segLenSq,
+            0,
+            1
+          );
+          const projX = cameraPos.x + t * camToPlayer.x;
+          const projZ = cameraPos.z + t * camToPlayer.y;
+          if (Math.hypot(p.x - projX, p.z - projZ) < 1.35) {
+            occluded = true;
+          }
+        }
+        const targetOpacity = occluded ? 0.28 : 1.0;
+        p.mat.opacity = THREE.MathUtils.lerp(p.mat.opacity, targetOpacity, 0.15);
+      }
+
       if (!reducedMotion) {
-        lanterns.forEach((l, i) => {
-          l.rotation.z = Math.sin(elapsed * 1.3 + i * 0.7) * 0.04;
-        });
         candleLights.forEach((cl, i) => {
-          cl.intensity = 3.0 + Math.sin(elapsed * 9.5 + i * 2.1) * 0.45 + Math.cos(elapsed * 14) * 0.2;
+          cl.intensity = 3.4 + Math.sin(elapsed * 9.5 + i * 2.1) * 0.4;
         });
         const posAttr = emberPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
         for (let i = 0; i < emberCount; i++) {
           let y = posAttr.getY(i) + 0.008;
-          if (y > 5.6) y = 0.4;
+          if (y > 7.0) y = 0.5;
           posAttr.setY(i, y);
         }
         posAttr.needsUpdate = true;

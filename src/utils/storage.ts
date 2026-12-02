@@ -1,7 +1,9 @@
-import type { HistoryEntry } from './types';
+import type { CharacterCustomization, HistoryEntry } from './types';
 
 const HISTORY_KEY = 'chua_linh_history_v1';
+const AVATAR_KEY = 'chua_linh_avatar_v1';
 let memoryFallback: HistoryEntry[] = [];
+let avatarFallback: CharacterCustomization | null = null;
 let storageOk = true;
 
 export function isStorageAvailable(): boolean {
@@ -42,5 +44,25 @@ export function clearHistory(): void {
     window.localStorage.removeItem(HISTORY_KEY);
   } catch {
     storageOk = false;
+  }
+}
+
+export function saveCharacterCustomization(data: CharacterCustomization): void {
+  avatarFallback = { ...data };
+  try {
+    window.localStorage.setItem(AVATAR_KEY, JSON.stringify(data));
+  } catch {
+    storageOk = false;
+  }
+}
+
+export function loadCharacterCustomization(): CharacterCustomization | null {
+  try {
+    const raw = window.localStorage.getItem(AVATAR_KEY);
+    if (!raw) return avatarFallback;
+    return JSON.parse(raw) as CharacterCustomization;
+  } catch {
+    storageOk = false;
+    return avatarFallback;
   }
 }
