@@ -1,0 +1,382 @@
+import * as THREE from 'three';
+import type { CircleObstacle } from '../utils/types';
+
+export interface TempleSceneContext {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  obstacles: CircleObstacle[];
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  update(elapsed: number, reducedMotion: boolean): void;
+  resize(): void;
+}
+
+function createTiledFloorTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#241311';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#3c201b';
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= 256; i += 64) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 256);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(256, i);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(10, 10);
+  return tex;
+}
+
+function createGlowSpriteTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(255, 220, 130, 0.95)');
+  grad.addColorStop(0.35, 'rgba(232, 140, 50, 0.45)');
+  grad.addColorStop(1, 'rgba(200, 55, 45, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+export function createFloatingSignSprite(title: string, subtitle?: string): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = subtitle ? 160 : 120;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = 'rgba(26, 12, 9, 0.88)';
+  ctx.strokeStyle = '#e8b04a';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(16, 14, c.width - 32, c.height - 28, 22);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#f3ead6';
+  ctx.font = 'bold 42px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 256, subtitle ? 58 : c.height / 2, 440);
+
+  if (subtitle) {
+    ctx.fillStyle = '#e8b04a';
+    ctx.font = 'bold 26px Georgia, serif';
+    ctx.fillText(subtitle, 256, 108, 440);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.5, subtitle ? 0.78 : 0.6, 1);
+  return sprite;
+}
+
+export function createTempleScene(container: HTMLElement): TempleSceneContext {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1a0c09);
+  scene.fog = new THREE.FogExp2(0x28110c, 0.024);
+
+  const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 80);
+  camera.position.set(0, 3.2, 11);
+
+  const obstacles: CircleObstacle[] = [];
+  const bounds = { minX: -9.8, maxX: 9.8, minZ: -9.6, maxZ: 9.8 };
+
+  // Warm ambient + hemisphere lighting
+  scene.add(new THREE.AmbientLight(0x5c2b20, 0.85));
+  scene.add(new THREE.HemisphereLight(0xffcf86, 0x26100c, 0.55));
+
+  // Glossy dark tiled floor
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(22, 22),
+    new THREE.MeshStandardMaterial({
+      map: createTiledFloorTexture(),
+      roughness: 0.24,
+      metalness: 0.14
+    })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Red carpet runner leading to main altar
+  const carpet = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 15.5),
+    new THREE.MeshStandardMaterial({ color: 0x8f1d16, roughness: 0.85 })
+  );
+  carpet.rotation.x = -Math.PI / 2;
+  carpet.position.set(0, 0.01, 0.5);
+  carpet.receiveShadow = true;
+  scene.add(carpet);
+
+  // Crimson walls with gold trim
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x9c241b, roughness: 0.72 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8b04a, roughness: 0.3, metalness: 0.65 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b1b12, roughness: 0.8 });
+
+  const addWall = (x: number, z: number, w: number, d: number) => {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 6.2, d), wallMat);
+    wall.position.set(x, 3.1, z);
+    wall.receiveShadow = true;
+    scene.add(wall);
+
+    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.22, d + 0.08), goldMat);
+    trimTop.position.set(x, 5.9, z);
+    scene.add(trimTop);
+
+    const trimBase = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.28, d + 0.08), goldMat);
+    trimBase.position.set(x, 0.14, z);
+    scene.add(trimBase);
+  };
+
+  addWall(0, -10.8, 22, 0.5); // Back wall
+  addWall(-10.8, 0, 0.5, 22); // Left wall
+  addWall(10.8, 0, 0.5, 22);  // Right wall
+  addWall(-6.5, 10.8, 9, 0.5); // Front-left wall
+  addWall(6.5, 10.8, 9, 0.5);  // Front-right wall
+
+  // Wooden ceiling + crossbeams
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(22, 22), woodMat);
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.y = 6.2;
+  scene.add(ceiling);
+
+  for (let z = -8; z <= 8; z += 4) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(21.6, 0.35, 0.35), woodMat);
+    beam.position.set(0, 5.95, z);
+    scene.add(beam);
+  }
+
+  // Red pillars with gold rings
+  const pillarPositions: Array<[number, number]> = [
+    [-5.2, -5.5], [5.2, -5.5],
+    [-5.2, 0.5],  [5.2, 0.5],
+    [-5.2, 6.5],  [5.2, 6.5]
+  ];
+  for (const [px, pz] of pillarPositions) {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 6.0, 16), wallMat);
+    pillar.position.set(px, 3.0, pz);
+    pillar.castShadow = true;
+    scene.add(pillar);
+
+    for (const ry of [0.35, 2.8, 5.4]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.06, 10, 24), goldMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(px, ry, pz);
+      scene.add(ring);
+    }
+
+    obstacles.push({ x: px, z: pz, radius: 0.65 });
+  }
+
+  // Hanging Red Lanterns at varied heights with additive glow sprites
+  const glowTex = createGlowSpriteTexture();
+  const lanterns: THREE.Group[] = [];
+  const lanternCoords: Array<[number, number, number]> = [
+    [-3.2, 4.7, -4.5], [3.2, 4.7, -4.5],
+    [-3.6, 4.3, 1.5],  [3.6, 4.3, 1.5],
+    [-3.0, 4.9, 6.8],  [3.0, 4.9, 6.8],
+    [0, 5.1, -1.5]
+  ];
+  const lanternBodyMat = new THREE.MeshStandardMaterial({
+    color: 0xc8372d,
+    emissive: 0xff7722,
+    emissiveIntensity: 0.95,
+    roughness: 0.4
+  });
+
+  for (const [lx, ly, lz] of lanternCoords) {
+    const g = new THREE.Group();
+    g.position.set(lx, ly, lz);
+
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 6.2 - ly, 6), goldMat);
+    cord.position.y = (6.2 - ly) / 2;
+    g.add(cord);
+
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), lanternBodyMat);
+    body.scale.set(1, 1.25, 1);
+    g.add(body);
+
+    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.08, 12), goldMat);
+    capTop.position.y = 0.38;
+    g.add(capTop);
+    const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.14, 0.08, 12), goldMat);
+    capBot.position.y = -0.38;
+    g.add(capBot);
+
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowTex,
+        color: 0xffb347,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false
+      })
+    );
+    glow.scale.set(2.2, 2.2, 1);
+    g.add(glow);
+
+    const pt = new THREE.PointLight(0xffa94d, 4.2, 12, 1.6);
+    g.add(pt);
+
+    scene.add(g);
+    lanterns.push(g);
+  }
+
+  // Main Altar (Bàn thờ chính — giữa, trong cùng at z = -7.8)
+  const altarGroup = new THREE.Group();
+  altarGroup.position.set(0, 0, -7.8);
+
+  // Red backdrop
+  const backdrop = new THREE.Mesh(new THREE.BoxGeometry(5.8, 4.6, 0.2), wallMat);
+  backdrop.position.set(0, 2.5, -1.3);
+  altarGroup.add(backdrop);
+
+  // Gold altar columns & roof
+  [-2.2, 2.2].forEach((ax) => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 4.2, 12), goldMat);
+    col.position.set(ax, 2.1, -0.8);
+    altarGroup.add(col);
+  });
+  const altarRoof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.1, 4), goldMat);
+  altarRoof.rotation.y = Math.PI / 4;
+  altarRoof.scale.set(1.3, 1, 0.5);
+  altarRoof.position.set(0, 4.5, -0.8);
+  altarGroup.add(altarRoof);
+
+  // Multi-layered altar tiers
+  const tier1 = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.0, 1.6), wallMat);
+  tier1.position.set(0, 0.5, 0);
+  tier1.castShadow = true;
+  tier1.receiveShadow = true;
+  altarGroup.add(tier1);
+
+  const tier1Gold = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.1, 1.7), goldMat);
+  tier1Gold.position.set(0, 1.02, 0);
+  altarGroup.add(tier1Gold);
+
+  const tier2 = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.55, 0.9), wallMat);
+  tier2.position.set(0, 1.32, -0.35);
+  altarGroup.add(tier2);
+
+  // Golden Buddha Statue
+  const statueGroup = new THREE.Group();
+  statueGroup.position.set(0, 1.6, -0.45);
+  const lotusBase = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.24, 16), goldMat);
+  lotusBase.position.y = 0.12;
+  statueGroup.add(lotusBase);
+  const statueBody = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.95, 16), goldMat);
+  statueBody.position.y = 0.65;
+  statueGroup.add(statueBody);
+  const statueHead = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), goldMat);
+  statueHead.position.y = 1.25;
+  statueGroup.add(statueHead);
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.45, 0.56, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffdf7a, side: THREE.DoubleSide })
+  );
+  halo.position.set(0, 1.22, -0.15);
+  statueGroup.add(halo);
+  altarGroup.add(statueGroup);
+
+  // Purple & white flower vases
+  [-1.75, 1.75].forEach((fx) => {
+    const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.38, 12), goldMat);
+    vase.position.set(fx, 1.24, 0.2);
+    altarGroup.add(vase);
+
+    const flowerColors = [0x9b59b6, 0xf3ead6, 0x8e44ad];
+    for (let i = 0; i < 5; i++) {
+      const fl = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 8, 8),
+        new THREE.MeshStandardMaterial({ color: flowerColors[i % flowerColors.length] })
+      );
+      fl.position.set(fx + (Math.random() - 0.5) * 0.22, 1.5 + Math.random() * 0.18, 0.2 + (Math.random() - 0.5) * 0.2);
+      altarGroup.add(fl);
+    }
+  });
+
+  // Fruit platters
+  [-0.95, 0.95].forEach((px) => {
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.18, 0.08, 14), goldMat);
+    plate.position.set(px, 1.12, 0.45);
+    altarGroup.add(plate);
+    const fruitColors = [0xe67e22, 0xc8372d, 0x2ecc71];
+    fruitColors.forEach((col, idx) => {
+      const fr = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), new THREE.MeshStandardMaterial({ color: col }));
+      fr.position.set(px + (idx - 1) * 0.09, 1.21, 0.45);
+      altarGroup.add(fr);
+    });
+  });
+
+  // Flickering altar candles
+  const candleLights: THREE.PointLight[] = [];
+  [-1.3, 1.3].forEach((cx) => {
+    const candle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.05, 0.34, 10),
+      new THREE.MeshStandardMaterial({ color: 0xc8372d })
+    );
+    candle.position.set(cx, 1.24, 0.5);
+    altarGroup.add(candle);
+
+    const flame = new THREE.Mesh(
+      new THREE.SphereGeometry(0.04, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd266 })
+    );
+    flame.position.set(cx, 1.44, 0.5);
+    altarGroup.add(flame);
+
+    const light = new THREE.PointLight(0xffb84d, 3.2, 8);
+    light.position.set(cx, 1.65, 0.6);
+    altarGroup.add(light);
+    candleLights.push(light);
+  });
+
+  scene.add(altarGroup);
+  obstacles.push({ x: 0, z: -7.8, radius: 2.3 });
+
+  return {
+    scene,
+    camera,
+    renderer,
+    obstacles,
+    bounds,
+    update(elapsed: number, reducedMotion: boolean) {
+      if (!reducedMotion) {
+        lanterns.forEach((l, i) => {
+          l.rotation.z = Math.sin(elapsed * 1.3 + i * 0.7) * 0.04;
+        });
+        candleLights.forEach((cl, i) => {
+          cl.intensity = 3.0 + Math.sin(elapsed * 9.5 + i * 2.1) * 0.45 + Math.cos(elapsed * 14) * 0.2;
+        });
+      }
+    },
+    resize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+  };
+}
