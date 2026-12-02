@@ -191,6 +191,43 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
     obstacles.push({ x: px, z: pz, radius: 0.65 });
   }
 
+  // Festive red & gold silk banners (Câu đối) on front-inner pillars
+  [
+    { x: -4.75, z: -5.5, rotY: Math.PI / 2 },
+    { x: 4.75, z: -5.5, rotY: -Math.PI / 2 },
+    { x: -4.75, z: 0.5, rotY: Math.PI / 2 },
+    { x: 4.75, z: 0.5, rotY: -Math.PI / 2 }
+  ].forEach((b) => {
+    const banner = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 2.2, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0xc8372d, roughness: 0.55 })
+    );
+    banner.position.set(b.x, 3.2, b.z);
+    banner.rotation.y = b.rotY;
+    scene.add(banner);
+
+    const bannerBorder = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.24, 0.02), goldMat);
+    bannerBorder.position.set(b.x, 3.2, b.z);
+    bannerBorder.rotation.y = b.rotY;
+    scene.add(bannerBorder);
+  });
+
+  // Floating golden incense/lantern ember particles
+  const emberCount = 90;
+  const emberGeo = new THREE.BufferGeometry();
+  const emberPos = new Float32Array(emberCount * 3);
+  for (let i = 0; i < emberCount; i++) {
+    emberPos[i * 3] = (Math.random() - 0.5) * 18;
+    emberPos[i * 3 + 1] = 0.4 + Math.random() * 5.0;
+    emberPos[i * 3 + 2] = (Math.random() - 0.5) * 18;
+  }
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  const emberPoints = new THREE.Points(
+    emberGeo,
+    new THREE.PointsMaterial({ color: 0xf5d07d, size: 0.075, transparent: true, opacity: 0.72 })
+  );
+  scene.add(emberPoints);
+
   // Hanging Red Lanterns at varied heights with additive glow sprites
   const glowTex = createGlowSpriteTexture();
   const lanterns: THREE.Group[] = [];
@@ -371,6 +408,13 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
         candleLights.forEach((cl, i) => {
           cl.intensity = 3.0 + Math.sin(elapsed * 9.5 + i * 2.1) * 0.45 + Math.cos(elapsed * 14) * 0.2;
         });
+        const posAttr = emberPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < emberCount; i++) {
+          let y = posAttr.getY(i) + 0.008;
+          if (y > 5.6) y = 0.4;
+          posAttr.setY(i, y);
+        }
+        posAttr.needsUpdate = true;
       }
     },
     resize() {

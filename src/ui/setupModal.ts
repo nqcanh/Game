@@ -7,11 +7,12 @@ export interface SetupModalOptions {
   onEnterTemple: (name: string, outfit: OutfitId) => void;
 }
 
-export function initSetupModal(opts: SetupModalOptions): { hide: () => void } {
+export function initSetupModal(opts: SetupModalOptions) {
   const overlay = document.getElementById('setup-overlay')!;
   const form = document.getElementById('setup-form') as HTMLFormElement;
   const nameInput = document.getElementById('player-name') as HTMLInputElement;
   const outfitContainer = document.getElementById('outfit-options')!;
+  const submitBtn = document.getElementById('enter-chua-btn') as HTMLButtonElement;
 
   let selectedOutfit: OutfitId = 'ao-dai-do';
 
@@ -49,6 +50,12 @@ export function initSetupModal(opts: SetupModalOptions): { hide: () => void } {
   });
 
   return {
-    hide: () => overlay.classList.add('hidden')
+    showForEdit: () => {
+      submitBtn.textContent = 'Cập nhật & Tiếp tục';
+      overlay.classList.remove('hidden');
+      nameInput.focus();
+    },
+    hide: () => overlay.classList.add('hidden'),
+    isOpen: () => !overlay.classList.contains('hidden')
   };
 }

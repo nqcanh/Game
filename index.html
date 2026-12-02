@@ -50,9 +50,18 @@
         <h2>🏮 Chùa Linh</h2>
         <p id="hud-hint">Đi dạo quanh chùa và tiến lại gần các gian để tương tác.</p>
       </div>
-      <button type="button" id="open-history-btn" class="btn btn-secondary">
-        📜 Lịch sử (<span id="history-count">0</span>)
-      </button>
+      <div class="hud-actions-group">
+        <div class="zoom-controls" role="group" aria-label="Thu nhỏ phóng to góc nhìn">
+          <button type="button" id="zoom-in-btn" class="btn btn-secondary zoom-btn" aria-label="Phóng to">+</button>
+          <button type="button" id="zoom-out-btn" class="btn btn-secondary zoom-btn" aria-label="Thu nhỏ">−</button>
+        </div>
+        <button type="button" id="open-setup-btn" class="btn btn-secondary">
+          👤 Đổi đồ / Tên
+        </button>
+        <button type="button" id="open-history-btn" class="btn btn-secondary">
+          📜 Lịch sử (<span id="history-count">0</span>)
+        </button>
+      </div>
     </div>
 
     <div class="hud-bottom">

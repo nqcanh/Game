@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import './styles/main.css';
 import { createTempleScene } from './scene/templeScene';
 import { ChibiCharacter } from './characters/chibiCharacter';
+import { createNpcManager } from './characters/npcManager';
 import { createStationManager } from './stations/stationManager';
 import { initSetupModal } from './ui/setupModal';
 import { initResultPaper } from './ui/resultPaper';
@@ -22,11 +23,15 @@ function showToast(msg: string): void {
 
 const temple = createTempleScene(canvasRoot);
 const stations = createStationManager(temple.scene, temple.obstacles);
+const npcManager = createNpcManager(temple.scene, temple.obstacles);
 
-let playerName = 'Hành hương';
+let playerName = 'Minh An';
 let started = false;
 let busy = false;
 let pendingResult: ResultPayload | null = null;
+let zoomDistance = 4.4;
+
+const clampZoom = (val: number) => THREE.MathUtils.clamp(val, 2.5, 8.5);
 
 const player = new ChibiCharacter(playerName, 'ao-dai-do');
 player.group.position.set(0, 0, 7.2);
@@ -78,7 +83,7 @@ const hud = initHud({
   }
 });
 
-initSetupModal({
+const setupModal = initSetupModal({
   onOutfitPreview(outfit: OutfitId) {
     player.setOutfit(outfit);
   },
@@ -89,11 +94,63 @@ initSetupModal({
     playerName = name;
     player.setName(name);
     player.setOutfit(outfit);
-    player.group.rotation.y = 0;
-    started = true;
-    hud.show();
+    if (!started) {
+      player.group.rotation.y = 0;
+      started = true;
+      hud.show();
+    } else {
+      showToast(`Đã cập nhật: ${name}`);
+    }
   }
 });
+
+document.getElementById('open-setup-btn')!.addEventListener('click', () => {
+  setupModal.showForEdit();
+});
+
+document.getElementById('zoom-in-btn')!.addEventListener('click', () => {
+  zoomDistance = clampZoom(zoomDistance - 0.7);
+});
+
+document.getElementById('zoom-out-btn')!.addEventListener('click', () => {
+  zoomDistance = clampZoom(zoomDistance + 0.7);
+});
+
+canvasRoot.addEventListener(
+  'wheel',
+  (e) => {
+    if (!started) return;
+    e.preventDefault();
+    zoomDistance = clampZoom(zoomDistance + e.deltaY * 0.003);
+  },
+  { passive: false }
+);
+
+let lastPinchDist = 0;
+canvasRoot.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 2) {
+    lastPinchDist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+  }
+});
+canvasRoot.addEventListener(
+  'touchmove',
+  (e) => {
+    if (!started || e.touches.length !== 2) return;
+    e.preventDefault();
+    const dist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    if (lastPinchDist > 0) {
+      zoomDistance = clampZoom(zoomDistance - (dist - lastPinchDist) * 0.015);
+    }
+    lastPinchDist = dist;
+  },
+  { passive: false }
+);
 
 // Keyboard state
 const keys = new Set<string>();
@@ -121,6 +178,7 @@ function animate(): void {
   const reduced = prefersReducedMotion();
 
   temple.update(elapsed, reduced);
+  npcManager.update(elapsed, reduced);
 
   if (!started) {
     // Showcase character behind setup modal
@@ -130,7 +188,7 @@ function animate(): void {
     temple.camera.position.set(1.1, 1.85, 10.1);
     temple.camera.lookAt(-0.4, 1.25, 7.2);
   } else {
-    const modalOpen = resultPaper.isOpen() || historyModal.isOpen();
+    const modalOpen = resultPaper.isOpen() || historyModal.isOpen() || setupModal.isOpen();
     if (!modalOpen && !busy) {
       const joy = hud.getJoystick();
       let dx = joy.x;
@@ -172,11 +230,12 @@ function animate(): void {
       resultPaper.show(resultToShow);
     }
 
-    // Third-person camera follow
+    // Third-person camera follow with zoom (clamped inside temple)
+    const camHeight = THREE.MathUtils.clamp(1.75 + zoomDistance * 0.25, 2.2, 4.4);
     const targetCam = new THREE.Vector3(
       THREE.MathUtils.clamp(player.group.position.x * 0.72, -6.5, 6.5),
-      2.85,
-      Math.min(10.0, player.group.position.z + 4.4)
+      camHeight,
+      THREE.MathUtils.clamp(player.group.position.z + zoomDistance, -7.8, 10.2)
     );
     temple.camera.position.lerp(targetCam, reduced ? 1 : 0.1);
     temple.camera.lookAt(player.group.position.x, 1.35, player.group.position.z - 1.5);

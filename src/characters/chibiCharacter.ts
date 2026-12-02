@@ -27,7 +27,10 @@ export class ChibiCharacter {
   private rightArm!: THREE.Mesh;
   private walkPhase = 0;
 
-  constructor(initialName: string, initialOutfit: OutfitId) {
+  private subtitle = 'Khách hành hương';
+
+  constructor(initialName: string, initialOutfit: OutfitId, subtitle = 'Khách hành hương') {
+    this.subtitle = subtitle;
     this.group.add(this.rig);
     this.buildGeometry();
     this.setOutfit(initialOutfit);
@@ -159,7 +162,7 @@ export class ChibiCharacter {
 
     ctx.fillStyle = '#e8b04a';
     ctx.font = '26px Georgia, serif';
-    ctx.fillText('Khách hành hương', 256, 108, 420);
+    ctx.fillText(this.subtitle, 256, 108, 420);
 
     const tex = new THREE.CanvasTexture(c);
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });

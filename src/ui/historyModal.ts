@@ -28,7 +28,7 @@ export function initHistoryModal(onToast: (msg: string) => void) {
         (it) => `
       <div class="history-card">
         <div class="history-meta">
-          <span>${it.dateText} • ${it.stationName}</span>
+          <span>${it.dateText} • ${it.playerName} • ${it.stationName}</span>
           <strong>${it.stampText}</strong>
         </div>
         <p style="margin:0 0 6px;"><strong>${it.summary}</strong></p>
