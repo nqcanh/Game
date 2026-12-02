@@ -62,11 +62,11 @@ export function createNpcManager(scene: THREE.Scene, obstacles: CircleObstacle[]
   return {
     update(elapsed: number, playerPos: THREE.Vector3, reducedMotion: boolean) {
       for (const item of npcs) {
-        // Nhãn thông minh: lại gần (< 5.5m) mới hiện đầy đủ 2 dòng, ở xa chỉ hiện tên ngắn hoặc ẩn để tránh chồng chéo
+        // Nhãn thông minh: chỉ hiện đầy đủ khi lại gần (< 4.5m), ở xa ẩn để tránh chồng chéo
         const dist = playerPos.distanceTo(item.character.group.position);
-        if (dist < 5.5) {
+        if (dist < 4.5) {
           item.character.setLabelMode('full');
-        } else if (dist < 13.0) {
+        } else if (dist < 8.5) {
           item.character.setLabelMode('short');
         } else {
           item.character.setLabelMode('hidden');

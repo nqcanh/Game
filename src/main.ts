@@ -214,8 +214,10 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('resize', () => temple.resize());
 
-// Vẽ minimap & cập nhật nhãn địa điểm
+// Vẽ minimap & cập nhật nhãn địa điểm (chỉ hiện minimap khi ra ngoài sân/FPT để giữ trong chùa gọn thoáng)
+const minimapBox = document.getElementById('minimap-box')!;
 function updateMinimap(px: number, pz: number): void {
+  minimapBox.style.display = pz > 12.2 || overviewMode ? 'block' : 'none';
   if (pz <= 12.2) {
     zoneBadge.textContent = '📍 Chùa Linh';
   } else if (px < 12.0 && pz <= 21.5) {
