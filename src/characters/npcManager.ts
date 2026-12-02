@@ -54,10 +54,10 @@ export function createNpcManager(scene: THREE.Scene, obstacles: CircleObstacle[]
   spawnNpc('Minh Khôi', 'Khách hành hương', 2, -5.0, 5.5, -7.4, 4.2, 3.4);
 
   // 4 Sinh viên Đại học FPT đi lại ngoài sân trường
-  spawnNpc('Hoàng Nam', 'Sinh viên FPT', 4, 15.0, 21.0, 18.0, 24.0, 0.5, 1.6);
-  spawnNpc('Ngọc Hân', 'Sinh viên FPT', 4, 21.5, 22.5, 19.0, 20.0, 1.8, 1.4);
-  spawnNpc('Tuấn Kiệt', 'Sinh viên FPT', 4, 12.0, 25.0, 16.0, 25.0, 2.7, 1.5);
-  spawnNpc('Bảo Trâm', 'Sinh viên FPT', 4, 24.0, 19.5, 20.0, 22.0, 3.6, 1.2);
+  spawnNpc('Hoàng Nam', 'Sinh viên FPT', 4, 22.0, 23.0, 25.0, 25.0, 0.5, 1.5);
+  spawnNpc('Ngọc Hân', 'Sinh viên FPT', 4, 27.5, 24.5, 25.0, 22.0, 1.8, 1.4);
+  spawnNpc('Tuấn Kiệt', 'Sinh viên FPT', 4, 23.5, 27.5, 26.0, 25.0, 2.7, 1.3);
+  spawnNpc('Bảo Trâm', 'Sinh viên FPT', 4, 30.0, 23.0, 26.0, 25.0, 3.6, 1.2);
 
   return {
     update(elapsed: number, playerPos: THREE.Vector3, reducedMotion: boolean) {

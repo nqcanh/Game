@@ -39,6 +39,55 @@ function createBrickPlazaTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createFptCourtyardTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#c8cdd4';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Dải uốn lượn cam & xanh đặc trưng giữa sân trường FPT
+  ctx.fillStyle = '#e06b3c';
+  ctx.beginPath();
+  ctx.moveTo(60, 512);
+  ctx.bezierCurveTo(140, 340, 260, 320, 220, 140);
+  ctx.lineTo(310, 140);
+  ctx.bezierCurveTo(350, 320, 230, 340, 160, 512);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#4e77a8';
+  ctx.beginPath();
+  ctx.arc(340, 220, 52, 0, Math.PI * 2);
+  ctx.fill();
+
+  return new THREE.CanvasTexture(c);
+}
+
+function createSoccerFieldTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 160;
+  const ctx = c.getContext('2d')!;
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#3f8f3d' : '#4da34b';
+    ctx.fillRect(i * 32, 0, 32, 160);
+  }
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(8, 8, 240, 144);
+  ctx.beginPath();
+  ctx.moveTo(128, 8);
+  ctx.lineTo(128, 152);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(128, 80, 24, 0, Math.PI * 2);
+  ctx.stroke();
+  return new THREE.CanvasTexture(c);
+}
+
 function createFptSignTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 768;
@@ -168,59 +217,125 @@ export function createExteriorScene(scene: THREE.Scene, obstacles: CircleObstacl
   scene.add(road);
 
   // =========================================================================
-  // TRƯỜNG ĐẠI HỌC FPT (bên phải sân ngoài: x = 16..36, z = 14..34)
+  // TRƯỜNG ĐẠI HỌC FPT — Kiến trúc bậc thang giật cấp, ban công cây xanh & mái ngói đỏ
   // =========================================================================
   const fptPlaza = new THREE.Mesh(
-    new THREE.PlaneGeometry(20, 14),
-    new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.72 })
+    new THREE.PlaneGeometry(16, 13),
+    new THREE.MeshStandardMaterial({ map: createFptCourtyardTexture(), roughness: 0.78 })
   );
   fptPlaza.rotation.x = -Math.PI / 2;
-  fptPlaza.position.set(24, 0.015, 22.5);
+  fptPlaza.position.set(26.5, 0.015, 24.5);
   fptPlaza.receiveShadow = true;
   scene.add(fptPlaza);
 
+  // Sân bóng đá cỏ xanh mini cạnh trường
+  const soccerField = new THREE.Mesh(
+    new THREE.PlaneGeometry(8.5, 5.2),
+    new THREE.MeshStandardMaterial({ map: createSoccerFieldTexture(), roughness: 0.85 })
+  );
+  soccerField.rotation.x = -Math.PI / 2;
+  soccerField.position.set(23.5, 0.018, 14.5);
+  scene.add(soccerField);
+
   const fptGroup = new THREE.Group();
-  fptGroup.position.set(26.5, 0, 30.0);
+  const whiteWallMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.55 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x3b82b6, roughness: 0.2, metalness: 0.4 });
+  const terracottaRoofMat = new THREE.MeshStandardMaterial({ color: 0xa84b2a, roughness: 0.65 });
+  const planterMat = new THREE.MeshStandardMaterial({ color: 0xb86845, roughness: 0.7 });
+  const greenRoofMat = new THREE.MeshStandardMaterial({ color: 0x4f8f45, roughness: 0.8 });
 
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.55 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x3b82b6, roughness: 0.18, metalness: 0.45 });
-  const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf37021, roughness: 0.4 });
+  const bushPositions: Array<[number, number, number]> = [];
 
-  const mainBuilding = new THREE.Mesh(new THREE.BoxGeometry(15, 10.5, 6.5), concreteMat);
-  mainBuilding.position.y = 5.25;
-  mainBuilding.castShadow = true;
-  mainBuilding.receiveShadow = true;
-  fptGroup.add(mainBuilding);
+  const addTerraceBlock = (x: number, z: number, w: number, h: number, d: number, isGreenRoof = false) => {
+    const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), whiteWallMat);
+    block.position.set(x, h / 2, z);
+    block.castShadow = true;
+    block.receiveShadow = true;
+    fptGroup.add(block);
 
-  for (let floorY = 2.0; floorY <= 8.5; floorY += 2.6) {
-    const glassBand = new THREE.Mesh(new THREE.BoxGeometry(14.2, 1.5, 6.65), glassMat);
-    glassBand.position.y = floorY;
-    fptGroup.add(glassBand);
+    // Dải kính cửa sổ
+    const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, Math.max(0.6, h * 0.45), d + 0.08), glassMat);
+    win.position.set(x, h * 0.55, z);
+    fptGroup.add(win);
 
-    const orangeStripe = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.28, 6.75), orangeMat);
-    orangeStripe.position.y = floorY + 0.95;
-    fptGroup.add(orangeStripe);
+    // Mái ngói đỏ hoặc thảm cỏ xanh trên tầng giật cấp
+    const roofCap = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.16, 0.22, d + 0.16),
+      isGreenRoof ? greenRoofMat : terracottaRoofMat
+    );
+    roofCap.position.set(x, h + 0.11, z);
+    fptGroup.add(roofCap);
+
+    // Bồn cây ban công màu nâu cam + bụi cây xanh
+    const planter = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.28, 0.3), planterMat);
+    planter.position.set(x, h - 0.15, z - d / 2 - 0.12);
+    fptGroup.add(planter);
+
+    for (let bx = x - w / 2 + 0.6; bx <= x + w / 2 - 0.6; bx += 1.1) {
+      bushPositions.push([bx, h + 0.12, z - d / 2 - 0.12]);
+    }
+  };
+
+  // Cánh hậu giật cấp 4 tầng (z = 32.5)
+  addTerraceBlock(26.5, 32.5, 18.0, 2.4, 3.8, true);
+  addTerraceBlock(26.5, 33.0, 14.5, 4.8, 3.4, false);
+  addTerraceBlock(27.5, 33.4, 10.5, 7.2, 3.0, true);
+  addTerraceBlock(29.0, 33.6, 6.5, 9.6, 2.6, false);
+
+  // Cánh trái giật cấp (x = 17.5)
+  addTerraceBlock(17.8, 25.0, 3.6, 2.4, 11.0, false);
+  addTerraceBlock(17.4, 26.8, 3.2, 4.8, 8.0, true);
+  addTerraceBlock(17.2, 28.8, 2.8, 7.2, 4.8, false);
+
+  // Cánh phải giật cấp cao hơn (x = 35.2)
+  addTerraceBlock(35.2, 25.0, 3.6, 2.4, 11.5, true);
+  addTerraceBlock(35.5, 27.0, 3.2, 5.0, 8.5, false);
+  addTerraceBlock(35.7, 29.0, 2.8, 7.8, 5.5, true);
+  addTerraceBlock(35.8, 30.8, 2.6, 10.4, 3.5, false);
+
+  // Bụi cây xanh trên các ban công giật cấp (dùng InstancedMesh)
+  if (bushPositions.length > 0) {
+    const bushInst = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.32, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x3b8c47, roughness: 0.8 }),
+      bushPositions.length
+    );
+    const bDummy = new THREE.Object3D();
+    bushPositions.forEach(([bx, by, bz], i) => {
+      bDummy.position.set(bx, by, bz);
+      bDummy.scale.set(1.1, 0.75, 0.9);
+      bDummy.updateMatrix();
+      bushInst.setMatrixAt(i, bDummy.matrix);
+    });
+    fptGroup.add(bushInst);
   }
 
+  // Biển hiệu "FPT University" trên khối cao nhất
   const fptSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.2, 2.0),
+    new THREE.PlaneGeometry(6.2, 1.5),
     new THREE.MeshBasicMaterial({ map: createFptSignTexture() })
   );
-  fptSign.position.set(0, 8.6, -3.38);
+  fptSign.position.set(29.0, 8.6, 32.25);
   fptSign.rotation.y = Math.PI;
   fptGroup.add(fptSign);
 
   scene.add(fptGroup);
-  for (let bx = 20.0; bx <= 33.0; bx += 2.5) {
-    obstacles.push({ x: bx, z: 27.6, radius: 1.6 });
+
+  // Va chạm 3 cánh tòa nhà Đại học FPT (chừa sân giữa x: 20..33, z: 19..29 để đi dạo)
+  for (let bx = 18.0; bx <= 35.0; bx += 2.2) {
+    obstacles.push({ x: bx, z: 31.2, radius: 1.3 });
+  }
+  for (let bz = 19.8; bz <= 31.0; bz += 2.0) {
+    obstacles.push({ x: 17.8, z: bz, radius: 1.5 });
+    obstacles.push({ x: 35.2, z: bz, radius: 1.5 });
   }
 
   // Ghế đá sân trường FPT
   const benchMat = new THREE.MeshStandardMaterial({ color: 0xc8ccd1, roughness: 0.7 });
   [
-    [17.5, 18.5],
-    [24.5, 18.5],
-    [30.5, 18.5]
+    [21.0, 20.5],
+    [26.5, 20.5],
+    [31.5, 20.5]
   ].forEach(([bx, bz]) => {
     const bench = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 0.65), benchMat);
     bench.position.set(bx, 0.28, bz);
@@ -233,8 +348,8 @@ export function createExteriorScene(scene: THREE.Scene, obstacles: CircleObstacl
   const treeCoords: Array<[number, number]> = [
     [-10.2, 16.0], [-10.2, 20.4],
     [10.2, 16.0],  [10.2, 20.4],
-    [15.8, 29.0],  [34.2, 20.5],
-    [34.2, 28.0],  [19.0, 15.0]
+    [14.5, 31.0],  [37.2, 20.5],
+    [37.2, 29.5],  [15.0, 15.0]
   ];
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6e472b, roughness: 0.85 });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b8c47, roughness: 0.75 });

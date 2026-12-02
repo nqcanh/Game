@@ -112,7 +112,7 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
 
   const obstacles: CircleObstacle[] = [];
   // Biên di chuyển mở rộng: bao gồm Chùa Linh, Sân Tam Quan và Đại học FPT
-  const bounds = { minX: -12.0, maxX: 35.0, minZ: -10.5, maxZ: 34.0 };
+  const bounds = { minX: -12.0, maxX: 38.0, minZ: -10.5, maxZ: 35.0 };
 
   // Ánh sáng ấm sâu bên trong + ánh sáng mặt trời cho sân ngoài
   scene.add(new THREE.AmbientLight(0x5c2b20, 0.92));
