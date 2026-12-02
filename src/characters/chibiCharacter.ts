@@ -155,13 +155,13 @@ export class ChibiCharacter {
     ctx.stroke();
 
     ctx.fillStyle = '#f3ead6';
-    ctx.font = 'bold 40px Georgia, serif';
+    ctx.font = 'bold 38px "Times New Roman", Times, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(cleanName, 256, 58, 420);
 
     ctx.fillStyle = '#e8b04a';
-    ctx.font = '26px Georgia, serif';
+    ctx.font = '25px "Times New Roman", Times, serif';
     ctx.fillText(this.subtitle, 256, 108, 420);
 
     const tex = new THREE.CanvasTexture(c);

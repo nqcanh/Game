@@ -29,9 +29,16 @@ let playerName = 'Minh An';
 let started = false;
 let busy = false;
 let pendingResult: ResultPayload | null = null;
-let zoomDistance = 4.4;
+let zoomDistance = 4.6;
 
-const clampZoom = (val: number) => THREE.MathUtils.clamp(val, 2.5, 8.5);
+const clampZoom = (val: number) => THREE.MathUtils.clamp(val, 2.2, 11.0);
+const applyZoomFov = () => {
+  const targetFov = THREE.MathUtils.clamp(38 + zoomDistance * 3.2, 42, 74);
+  if (Math.abs(temple.camera.fov - targetFov) > 0.1) {
+    temple.camera.fov = targetFov;
+    temple.camera.updateProjectionMatrix();
+  }
+};
 
 const player = new ChibiCharacter(playerName, 'ao-dai-do');
 player.group.position.set(0, 0, 7.2);
@@ -109,25 +116,28 @@ document.getElementById('open-setup-btn')!.addEventListener('click', () => {
 });
 
 document.getElementById('zoom-in-btn')!.addEventListener('click', () => {
-  zoomDistance = clampZoom(zoomDistance - 0.7);
+  zoomDistance = clampZoom(zoomDistance - 1.0);
+  applyZoomFov();
 });
 
 document.getElementById('zoom-out-btn')!.addEventListener('click', () => {
-  zoomDistance = clampZoom(zoomDistance + 0.7);
+  zoomDistance = clampZoom(zoomDistance + 1.0);
+  applyZoomFov();
 });
 
-canvasRoot.addEventListener(
+window.addEventListener(
   'wheel',
   (e) => {
-    if (!started) return;
+    if (!started || resultPaper.isOpen() || historyModal.isOpen() || setupModal.isOpen()) return;
     e.preventDefault();
-    zoomDistance = clampZoom(zoomDistance + e.deltaY * 0.003);
+    zoomDistance = clampZoom(zoomDistance + e.deltaY * 0.004);
+    applyZoomFov();
   },
   { passive: false }
 );
 
 let lastPinchDist = 0;
-canvasRoot.addEventListener('touchstart', (e) => {
+window.addEventListener('touchstart', (e) => {
   if (e.touches.length === 2) {
     lastPinchDist = Math.hypot(
       e.touches[0].clientX - e.touches[1].clientX,
@@ -135,7 +145,7 @@ canvasRoot.addEventListener('touchstart', (e) => {
     );
   }
 });
-canvasRoot.addEventListener(
+window.addEventListener(
   'touchmove',
   (e) => {
     if (!started || e.touches.length !== 2) return;
@@ -145,7 +155,8 @@ canvasRoot.addEventListener(
       e.touches[0].clientY - e.touches[1].clientY
     );
     if (lastPinchDist > 0) {
-      zoomDistance = clampZoom(zoomDistance - (dist - lastPinchDist) * 0.015);
+      zoomDistance = clampZoom(zoomDistance - (dist - lastPinchDist) * 0.02);
+      applyZoomFov();
     }
     lastPinchDist = dist;
   },
@@ -231,13 +242,13 @@ function animate(): void {
     }
 
     // Third-person camera follow with zoom (clamped inside temple)
-    const camHeight = THREE.MathUtils.clamp(1.75 + zoomDistance * 0.25, 2.2, 4.4);
+    const camHeight = THREE.MathUtils.clamp(1.5 + zoomDistance * 0.38, 2.0, 5.5);
     const targetCam = new THREE.Vector3(
-      THREE.MathUtils.clamp(player.group.position.x * 0.72, -6.5, 6.5),
+      THREE.MathUtils.clamp(player.group.position.x * 0.72, -7.2, 7.2),
       camHeight,
-      THREE.MathUtils.clamp(player.group.position.z + zoomDistance, -7.8, 10.2)
+      THREE.MathUtils.clamp(player.group.position.z + zoomDistance, -8.0, 10.3)
     );
-    temple.camera.position.lerp(targetCam, reduced ? 1 : 0.1);
+    temple.camera.position.lerp(targetCam, reduced ? 1 : 0.12);
     temple.camera.lookAt(player.group.position.x, 1.35, player.group.position.z - 1.5);
   }
 

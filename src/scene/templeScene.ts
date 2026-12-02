@@ -66,14 +66,14 @@ export function createFloatingSignSprite(title: string, subtitle?: string): THRE
   ctx.stroke();
 
   ctx.fillStyle = '#f3ead6';
-  ctx.font = 'bold 42px Georgia, serif';
+  ctx.font = 'bold 40px "Times New Roman", Times, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(title, 256, subtitle ? 58 : c.height / 2, 440);
 
   if (subtitle) {
     ctx.fillStyle = '#e8b04a';
-    ctx.font = 'bold 26px Georgia, serif';
+    ctx.font = 'bold 25px "Times New Roman", Times, serif';
     ctx.fillText(subtitle, 256, 108, 440);
   }
 

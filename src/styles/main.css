@@ -23,7 +23,7 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--cream);
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: "Times New Roman", Times, Georgia, serif;
   line-height: 1.5;
 }
 

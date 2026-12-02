@@ -32,7 +32,7 @@ function createTarotFrontTexture(card: TarotCardData): THREE.CanvasTexture {
   ctx.strokeRect(24, 24, 208, 336);
 
   ctx.fillStyle = '#1a0c09';
-  ctx.font = 'bold 42px Georgia, serif';
+  ctx.font = 'bold 42px "Times New Roman", Times, serif';
   ctx.textAlign = 'center';
   ctx.fillText(card.roman, 128, 92);
 
@@ -48,7 +48,7 @@ function createTarotFrontTexture(card: TarotCardData): THREE.CanvasTexture {
   ctx.stroke();
 
   ctx.fillStyle = '#c8372d';
-  ctx.font = 'bold 26px Georgia, serif';
+  ctx.font = 'bold 26px "Times New Roman", Times, serif';
   ctx.fillText(card.name, 128, 318, 190);
 
   return new THREE.CanvasTexture(c);
