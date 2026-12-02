@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildTempleRoof } from './roofBuilder';
 import type { CircleObstacle } from '../utils/types';
 
 export interface TempleSceneContext {
@@ -154,32 +155,140 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
   carpet.receiveShadow = true;
   scene.add(carpet);
 
-  // Tông màu đỏ son & vàng kim ấm như giao diện cũ
-  const brickRedMat = new THREE.MeshStandardMaterial({ color: 0x9c241b, roughness: 0.72 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8b04a, roughness: 0.3, metalness: 0.65 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b1b12, roughness: 0.8 });
+  // Tường đổi sang vàng kem; chỉ giữ đỏ cho cột, cửa và khung gỗ
+  const creamWallMat = new THREE.MeshStandardMaterial({ color: 0xefe2c8, roughness: 0.78 });
+  const brickRedMat = new THREE.MeshStandardMaterial({ color: 0x9c241b, roughness: 0.68 });
+  const woodDoorMat = new THREE.MeshStandardMaterial({ color: 0x6b2218, roughness: 0.65 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xc9bfb0, roughness: 0.8 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8b04a, roughness: 0.3, metalness: 0.6 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x4a2416, roughness: 0.78 });
 
+  const wallHeight = 6.0;
   const addWall = (x: number, z: number, w: number, d: number) => {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 8.2, d), brickRedMat);
-    wall.position.set(x, 4.1, z);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, wallHeight, d), creamWallMat);
+    wall.position.set(x, wallHeight / 2, z);
+    wall.castShadow = true;
     wall.receiveShadow = true;
     scene.add(wall);
 
-    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.28, d + 0.1), goldMat);
-    trimTop.position.set(x, 8.05, z);
+    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.24, d + 0.1), brickRedMat);
+    trimTop.position.set(x, wallHeight - 0.12, z);
     scene.add(trimTop);
 
-    const trimBase = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.32, d + 0.1), goldMat);
-    trimBase.position.set(x, 0.16, z);
+    const trimBase = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.35, d + 0.1), stoneMat);
+    trimBase.position.set(x, 0.175, z);
     scene.add(trimBase);
   };
 
   // Tường bao gian chùa (mở cổng trước ở x: -3.2 .. 3.2 tại z = 12.2 để đi ra ngoài)
-  addWall(0, -11.5, 26, 0.5);   // Tường hậu
-  addWall(-13.0, 0.5, 0.5, 24); // Tường trái
-  addWall(13.0, 0.5, 0.5, 24);  // Tường phải
+  addWall(0, -11.5, 26, 0.5);    // Tường hậu
+  addWall(-13.0, 0.5, 0.5, 24);  // Tường trái
+  addWall(13.0, 0.5, 0.5, 24);   // Tường phải
   addWall(-8.1, 12.2, 9.8, 0.5); // Tường trước trái
   addWall(8.1, 12.2, 9.8, 0.5);  // Tường trước phải
+
+  // Gắn mái chùa Việt Nam 2 tầng chồng diêm đúng kích thước 26x24 ở độ cao 6.0
+  const templeRoof = buildTempleRoof(26, 24, wallHeight);
+  templeRoof.position.z = 0.5;
+  scene.add(templeRoof);
+
+  // Mặt tiền hiên trước: cột tròn đỏ đế đá chống mái hiên vươn ra (z = 14.3)
+  [-11.2, -7.6, -3.8, 3.8, 7.6, 11.2].forEach((px) => {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.36, 14), stoneMat);
+    base.position.set(px, 0.18, 14.3);
+    scene.add(base);
+
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, wallHeight - 0.36, 14), brickRedMat);
+    col.position.set(px, 0.36 + (wallHeight - 0.36) / 2, 14.3);
+    col.castShadow = true;
+    scene.add(col);
+    obstacles.push({ x: px, z: 14.3, radius: 0.55 });
+  });
+
+  // Cửa chính gỗ nâu đỏ mở rộng hai bên + chấm đinh vàng
+  [-3.25, 3.25].forEach((dx) => {
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(dx, 0, 12.2);
+    doorPivot.rotation.y = dx < 0 ? -Math.PI * 0.62 : Math.PI * 0.62;
+
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3.8, 0.14), woodDoorMat);
+    leaf.position.set(dx < 0 ? 0.75 : -0.75, 1.9, 0);
+    leaf.castShadow = true;
+    doorPivot.add(leaf);
+
+    // Chấm đinh vàng trên cánh cửa
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 3; col++) {
+        const stud = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), goldMat);
+        stud.position.set((dx < 0 ? 0.3 : -0.3) + (dx < 0 ? col * 0.42 : -col * 0.42), 0.7 + row * 0.8, 0.08);
+        doorPivot.add(stud);
+      }
+    }
+    scene.add(doorPivot);
+  });
+
+  // Cửa sổ gỗ hai bên mặt tiền
+  [-6.8, -10.0, 6.8, 10.0].forEach((wx) => {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.16), woodDoorMat);
+    frame.position.set(wx, 2.7, 12.46);
+    scene.add(frame);
+    const barV = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.4, 0.2), goldMat);
+    barV.position.set(wx, 2.7, 12.48);
+    scene.add(barV);
+  });
+
+  // Bảng hiệu gỗ "Chùa Linh" treo phía trên cửa chính
+  const signCanvas = document.createElement('canvas');
+  signCanvas.width = 512;
+  signCanvas.height = 160;
+  const sCtx = signCanvas.getContext('2d')!;
+  sCtx.fillStyle = '#4a1b12';
+  sCtx.fillRect(0, 0, 512, 160);
+  sCtx.strokeStyle = '#e8b04a';
+  sCtx.lineWidth = 10;
+  sCtx.strokeRect(10, 10, 492, 140);
+  sCtx.fillStyle = '#f5d07d';
+  sCtx.font = 'bold 68px "Times New Roman", Times, serif';
+  sCtx.textAlign = 'center';
+  sCtx.textBaseline = 'middle';
+  sCtx.fillText('Chùa Linh', 256, 82);
+
+  const signboard = new THREE.Mesh(
+    new THREE.BoxGeometry(3.8, 1.15, 0.14),
+    new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(signCanvas) })
+  );
+  signboard.position.set(0, 4.75, 12.6);
+  scene.add(signboard);
+
+  // Bậc thềm đá 3 bậc trước cửa (thấp để đi bộ qua mượt) + Đôi nghê đá hai bên
+  for (let s = 0; s < 3; s++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(7.2 + s * 0.6, 0.06, 0.65), stoneMat);
+    step.position.set(0, 0.15 - s * 0.05, 12.8 + s * 0.62);
+    step.receiveShadow = true;
+    scene.add(step);
+  }
+  [-4.4, 4.4].forEach((lx) => {
+    const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.45, 0.75), stoneMat);
+    pedestal.position.set(lx, 0.225, 15.1);
+    scene.add(pedestal);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.6), stoneMat);
+    body.position.set(lx, 0.7, 15.1);
+    scene.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), stoneMat);
+    head.position.set(lx, 1.05, 15.25);
+    scene.add(head);
+    obstacles.push({ x: lx, z: 15.1, radius: 0.6 });
+  });
+
+  // Đèn lồng treo ở hiên chùa
+  [-5.2, 5.2].forEach((lx) => {
+    const hLan = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xd94232, emissive: 0xff8c2b, emissiveIntensity: 0.8 })
+    );
+    hLan.position.set(lx, 4.9, 14.0);
+    scene.add(hLan);
+  });
 
   // Vật cản tường trước (trừ lối đi cổng chùa x ∈ [-3.1, 3.1])
   for (let wx = -12.5; wx <= -3.5; wx += 1.5) obstacles.push({ x: wx, z: 12.2, radius: 0.7 });
@@ -189,15 +298,15 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
     obstacles.push({ x: 12.7, z: wz, radius: 0.65 });
   }
 
-  // Trần gỗ nâng cao (y = 8.4) + xà ngang gỗ
+  // Trần gỗ (y = 6.0) + xà ngang gỗ
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(26, 24), woodMat);
   ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.set(0, 8.4, 0.5);
+  ceiling.position.set(0, wallHeight - 0.02, 0.5);
   scene.add(ceiling);
 
   for (let z = -9; z <= 11; z += 4) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(25.6, 0.42, 0.42), woodMat);
-    beam.position.set(0, 8.15, z);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(25.6, 0.36, 0.36), woodMat);
+    beam.position.set(0, wallHeight - 0.22, z);
     scene.add(beam);
   }
 
@@ -214,13 +323,13 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
 
   for (const [px, pz] of pillarCoords) {
     const pMat = new THREE.MeshStandardMaterial({ color: 0x9c241b, roughness: 0.72, transparent: true, opacity: 1 });
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 8.2, 16), pMat);
-    pillar.position.set(px, 4.1, pz);
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, wallHeight - 0.1, 16), pMat);
+    pillar.position.set(px, (wallHeight - 0.1) / 2, pz);
     pillar.castShadow = true;
     scene.add(pillar);
     fadeablePillars.push({ mesh: pillar, x: px, z: pz, mat: pMat });
 
-    for (const ry of [0.38, 4.0, 7.6]) {
+    for (const ry of [0.38, 3.0, 5.5]) {
       dummy.position.set(px, ry, pz);
       dummy.rotation.set(Math.PI / 2, 0, 0);
       dummy.updateMatrix();
@@ -237,24 +346,24 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
     { x: -6.35, z: 0.5, rotY: Math.PI / 2 },
     { x: 6.35, z: 0.5, rotY: -Math.PI / 2 }
   ].forEach((b) => {
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.6, 0.05), brickRedMat);
-    banner.position.set(b.x, 4.0, b.z);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.4, 0.05), brickRedMat);
+    banner.position.set(b.x, 3.3, b.z);
     banner.rotation.y = b.rotY;
     scene.add(banner);
 
-    const border = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.64, 0.02), goldMat);
-    border.position.set(b.x, 4.0, b.z);
+    const border = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.44, 0.02), goldMat);
+    border.position.set(b.x, 3.3, b.z);
     border.rotation.y = b.rotY;
     scene.add(border);
   });
 
-  // Đèn lồng treo nhiều độ cao (dùng InstancedMesh cho thân đèn + giới hạn 3 PointLight ấm để nhẹ máy)
+  // Đèn lồng treo nhiều độ cao (nằm gọn dưới trần 6.0)
   const glowTex = createGlowSpriteTexture();
   const lanternCoords: Array<[number, number, number]> = [
-    [-3.6, 5.8, -5.0], [3.6, 5.8, -5.0],
-    [-4.2, 5.2, 1.5],  [4.2, 5.2, 1.5],
-    [-3.6, 6.2, 8.2],  [3.6, 6.2, 8.2],
-    [0, 6.6, -1.5]
+    [-3.6, 4.7, -5.0], [3.6, 4.7, -5.0],
+    [-4.2, 4.4, 1.5],  [4.2, 4.4, 1.5],
+    [-3.6, 4.8, 8.2],  [3.6, 4.8, 8.2],
+    [0, 5.1, -1.5]
   ];
   const lanternBodyMat = new THREE.MeshStandardMaterial({
     color: 0xd94232,

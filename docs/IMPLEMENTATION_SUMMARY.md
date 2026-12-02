@@ -1,27 +1,28 @@
-# Tổng kết Nâng cấp v2 — Chùa Linh & Đại học FPT (3D)
+# Tổng kết Nâng cấp Kiến trúc Chùa Linh v3
 
 ## 1. Các thay đổi đã thực hiện
-1. **Giao diện sáng & ấm hơn** ([templeScene.ts](../src/scene/templeScene.ts)):
-   - Đổi tường/cột sang đỏ gạch (`#b94735`) và vàng đồng ấm (`#e6ac45`), sàn đá/gỗ sáng hoa văn nhẹ (`#a88462` / `#b6926f`).
-   - Tăng `AmbientLight` (`0.78`), `HemisphereLight` (`0.72`), thêm `DirectionalLight` (`1.25`) đổ bóng mềm, nâng `toneMappingExposure = 1.45` và giảm sương mù (`0.0045`).
-   - Giới hạn 3 `PointLight` cho đèn lồng + `InstancedMesh` thân đèn lồng để nhẹ máy.
-2. **Mở rộng không gian & Tránh che khuất cột** ([templeScene.ts](../src/scene/templeScene.ts), [main.ts](../src/main.ts)):
-   - Nâng trần lên `8.4m`, mở rộng gian chùa `26×24m`, giãn khoảng cách cột (`±6.8m`).
-   - Tự động làm mờ cột (`opacity -> 0.28`) khi cột nằm giữa camera và nhân vật.
-3. **Hệ thống đổi đồ đa dạng 5 tab & Xem trước 360°** ([chibiCharacter.ts](../src/characters/chibiCharacter.ts), [setupModal.ts](../src/ui/setupModal.ts), [storage.ts](../src/utils/storage.ts)):
-   - Tách nhân vật thành các phần độc lập: **Tóc** (5 kiểu + 8 màu), **Áo** (10 màu), **Quần** (8 màu), **Phụ kiện** (8 loại: chuỗi hạt, sash, nón lá, khăn đóng, khăn choàng, ngọc bội...), **Màu da** (8 tông).
-   - 5 bộ dựng sẵn: *Áo dài*, *Áo tràng*, *Áo bà ba*, *Đồ đi lễ*, *Đồ thường ngày*; nút **Ngẫu nhiên** & **Đặt lại**; kéo xoay **360°**; lưu vào `localStorage` (`try/catch`).
-4. **Ngoại cảnh Chùa Linh & Trường Đại học FPT** ([exteriorScene.ts](../src/scene/exteriorScene.ts), [main.ts](../src/main.ts), [index.html](../index.html)):
-   - Mở cổng chùa đi liền mạch ra **Cổng Tam Quan** (mái ngói cong, sân gạch, bậc thềm, cây xanh `InstancedMesh`).
-   - Dựng khu **Trường Đại học FPT** (*FPT University* cam-xanh-trắng, tòa nhà kính nhiều tầng, sân trường, ghế đá, 4 sinh viên FPT đi lại).
-   - Thêm nút **🔭 Toàn cảnh** bay lên góc nhìn cao và **Minimap + nhãn địa điểm** (*Chùa Linh*, *Cổng Tam Quan*, *Đại học FPT*).
-5. **Nhãn tên thông minh** ([chibiCharacter.ts](../src/characters/chibiCharacter.ts), [npcManager.ts](../src/characters/npcManager.ts)):
-   - Thu gọn kích thước nhãn; NPC chỉ hiện đủ 2 dòng khi lại gần (`< 5.5m`), ở xa chỉ hiện tên ngắn hoặc ẩn để tránh chồng chéo.
+1. **Mái chùa Việt Nam 2 tầng chồng diêm 4 dốc** ([roofBuilder.ts](../src/scene/roofBuilder.ts)):
+   - `curvedRoofGeometry`: Mái hip 4 dốc võng nhẹ ở giữa, 4 góc hiên vút lên thành **đầu đao**.
+   - `createTileTexture`: Texture ngói nâu cam xen kẽ đậm nhạt chạy dọc dốc mái, bật đổ bóng.
+   - `createRoofTier`: Viền gỗ dày dưới mép mái, hàng **đấu củng** (`InstancedMesh`), đường nóc vàng đồng, kìm nóc 2 đầu và chỏm trang trí giữa nóc.
+   - `buildTempleRoof`: Mái 2 tầng kèm **thân gác đỏ** có cửa sổ tròn vàng ở giữa; `buildGateRoof` cho **Cổng Tam Quan**.
+2. **Mặt tiền, tường vàng kem & hiên chùa** ([templeScene.ts](../src/scene/templeScene.ts)):
+   - Hạ chiều cao tường xuống `6.0` đơn vị cho cân đối với mái; đổi tường sang **vàng kem** (`#efe2c8`), giữ đỏ son cho cột/khung/cửa.
+   - Thêm hệ **cột tròn đỏ đế đá** ở hiên trước, **cửa chính gỗ nâu đỏ** mở rộng với **chấm đinh vàng**, cửa sổ gỗ hai bên, **bậc thềm đá 3 bậc**, **đôi nghê đá**, đèn lồng hiên và **bảng hiệu gỗ "Chùa Linh"**.
+3. **Sân gạch, Lư hương, Cây tán tròn & Tam Quan** ([exteriorScene.ts](../src/scene/exteriorScene.ts), [main.ts](../src/main.ts)):
+   - Lát gạch ô vuông cho sân chùa, thêm lối đi lát đá và **lư hương đá lớn** giữa sân (có collision).
+   - Thay cây thông nón bằng **cây tán tròn mềm** (`InstancedMesh` thân nâu + tán 3 cụm).
+   - Thêm **tường rào thấp** quanh sân và **Cổng Tam Quan** mái cong ở `z = 22.2`; giữ nguyên **Đại học FPT** hài hòa bên cạnh.
 
-## 2. Cách chạy & Kiểm tra
+## 2. Thông số dễ tinh chỉnh (trong `src/scene/roofBuilder.ts`)
+- `ROOF_PARAMS.overhangTier1` (`2.6`) / `overhangTier2` (`2.0`): độ vươn hiên.
+- `ROOF_PARAMS.curveSag` (`0.42`): độ võng giữa dốc mái.
+- `ROOF_PARAMS.cornerLift` (`1.05`): độ vút lên của 4 góc đầu đao.
+- `ROOF_PARAMS.tileColorA` (`#a84b2a`) / `tileColorB` (`#87361b`): màu ngói nâu cam.
+
+## 3. Cách chạy & Kiểm tra
 ```bash
-npm install
-npm run build   # Kiểm tra TypeScript (tsc --noEmit) và đóng gói Vite
-npm run dev     # Chạy thử tại http://localhost:5174/
+npm run build   # Kiểm tra TypeScript (0 lỗi) và build Vite
+npm run dev     # Chạy tại http://localhost:5174/
 ```
-Mở trình duyệt tại `http://localhost:5174/` để kiểm tra: ánh sáng trong chùa, 5 tab đổi đồ 360°, nút `+/−` zoom, đi qua Cổng Tam Quan sang Đại học FPT và bấm `🔭 Toàn cảnh`.
+Mở `http://localhost:5174/` → bấm **Vào chùa** → đi thẳng ra cổng để xem mặt tiền, mái ngói 2 tầng đầu đao, lư hương, Cổng Tam Quan và bấm **🔭 Toàn cảnh**. *(Lưu ý: chụp ảnh màn hình tự động qua `chrome_devtools` MCP không khả dụng trong phiên này.)*

@@ -330,13 +330,13 @@ function animate(): void {
     updateMinimap(player.group.position.x, player.group.position.z);
 
     if (overviewMode) {
-      // Góc nhìn toàn cảnh từ trên cao thấy cả Chùa Linh & Đại học FPT
-      const highCam = new THREE.Vector3(10, 22, 38);
+      // Góc nhìn toàn cảnh từ trên cao thấy cả mái Chùa Linh, Cổng Tam Quan & Đại học FPT
+      const highCam = new THREE.Vector3(10, 22, 42);
       temple.camera.position.lerp(highCam, reduced ? 1 : 0.08);
-      temple.camera.lookAt(8, 1.0, 12);
+      temple.camera.lookAt(8, 3.0, 10);
     } else {
       const isOutside = player.group.position.z > 12.2;
-      const maxHeight = isOutside ? 11.0 : 6.6;
+      const maxHeight = isOutside ? 11.0 : 5.2;
       const camHeight = THREE.MathUtils.clamp(1.6 + zoomDistance * 0.45, 2.0, maxHeight);
       const camX = isOutside
         ? player.group.position.x
