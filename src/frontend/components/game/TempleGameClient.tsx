@@ -30,6 +30,9 @@ import { createExteriorScene } from "@/frontend/game/exteriorScene";
 import { OrbitCameraController } from "@/frontend/game/cameraController";
 import { computeCameraRelativeMove } from "@/frontend/game/movement";
 import { createNpcManager } from "@/frontend/game/npcManager";
+import { RemotePlayerManager } from "@/frontend/game/remotePlayerManager";
+import { ensureAnonymousSession } from "@/frontend/services/supabase-client";
+import { SupabaseRealtimeService } from "@/frontend/services/realtime";
 import { getAnimDuration, prefersReducedMotion } from "@/frontend/game/reducedMotion";
 import { createStationManager, type StationManager } from "@/frontend/game/stations/stationManager";
 import { createTempleScene, type TempleSceneContext } from "@/frontend/game/templeScene";
@@ -129,6 +132,10 @@ export function TempleGameClient() {
   const dragSetupRef = useRef(false);
   const orbitCamRef = useRef<OrbitCameraController | null>(null);
   const zoneManagerRef = useRef<ZoneManager | null>(null);
+  const remotePlayersRef = useRef<RemotePlayerManager | null>(null);
+  const realtimeRef = useRef<SupabaseRealtimeService | null>(null);
+  const accessTokenRef = useRef<string | null>(null);
+  const userIdRef = useRef<string | null>(null);
   const zoomRef = useRef(4.6);
   const keysRef = useRef(new Set<string>());
   const joystickRef = useRef({ x: 0, y: 0 });
@@ -142,6 +149,29 @@ export function TempleGameClient() {
     setToast(msg);
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2500);
   }, []);
+
+  const travelToZone = useCallback(
+    (nextZone: ZoneSummary["id"], toastMsg: string) => {
+      orbitCamRef.current?.resetOccludables();
+      remotePlayersRef.current?.clear();
+      const spawn = zoneManagerRef.current?.switchZone(nextZone) ?? { x: 0, z: 0 };
+      setZoneId(nextZone);
+      setNearbyInteractable(null);
+      if (userIdRef.current && realtimeRef.current) {
+        void realtimeRef.current.joinZone(nextZone, {
+          userId: userIdRef.current,
+          name: customization.name,
+          jobTitle,
+          customization,
+          x: spawn.x,
+          z: spawn.z,
+          rotY: playerRef.current?.getYaw() ?? 0,
+        });
+      }
+      showToast(toastMsg);
+    },
+    [customization, jobTitle, showToast],
+  );
 
   useEffect(() => {
     startedRef.current = started;
@@ -249,6 +279,8 @@ export function TempleGameClient() {
       temple.bounds,
     );
     zoneManagerRef.current = zoneManager;
+    const remotePlayers = new RemotePlayerManager(temple.scene);
+    remotePlayersRef.current = remotePlayers;
     const orbitCam = new OrbitCameraController();
     orbitCam.distance = zoomRef.current;
     orbitCamRef.current = orbitCam;
@@ -349,6 +381,78 @@ export function TempleGameClient() {
     let rafId = 0;
     let lastNearId: StationId | null = null;
     let lastInteractId: string | null = null;
+    let wasMovingPrev = false;
+
+    void (async () => {
+      const session = await ensureAnonymousSession();
+      if (!session) return;
+      accessTokenRef.current = session.accessToken;
+      userIdRef.current = session.userId;
+      setIsOfflineMode(false);
+
+      try {
+        const res = await fetch("/api/player", {
+          headers: { Authorization: `Bearer ${session.accessToken}` },
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            offline?: boolean;
+            player?: { coins: number; job_title: string };
+            inventory?: Array<{
+              item_id: string;
+              name: string;
+              kind: "wearable" | "collectible" | "consumable";
+              quantity: number;
+              wearable_id?: string | null;
+            }>;
+          };
+          if (!data.offline && data.player) {
+            setCoins(data.player.coins);
+            setJobTitle(data.player.job_title);
+          }
+          if (data.inventory) {
+            setInventory(
+              data.inventory.map((i) => ({
+                id: i.item_id,
+                name: i.name,
+                kind: i.kind,
+                quantity: i.quantity,
+                wearableId: (i.wearable_id as InventoryItemView["wearableId"]) ?? undefined,
+              })),
+            );
+          }
+        }
+      } catch {
+        // Keep local defaults if API fails
+      }
+
+      const rt = new SupabaseRealtimeService(session.client, session.userId, {
+        onPresenceSync: (players) => {
+          setOnlineCount(players.length + 1);
+          remotePlayers.syncPresence(players);
+        },
+        onRemoteMove: (p) => remotePlayers.handleMove(p.userId, p.x, p.z, p.rotY, p.moving),
+        onRemoteEmote: (p) => remotePlayers.handleEmote(p.userId, p.emote),
+        onRemoteChat: (msg) => {
+          remotePlayers.handleChat(msg.userId, msg.text);
+          setChatMessages((prev) => [
+            ...prev.slice(-40),
+            { id: msg.id, sender: msg.sender, text: msg.text, channel: msg.channel, ts: msg.ts },
+          ]);
+        },
+      });
+      realtimeRef.current = rt;
+      await rt.connectGlobal();
+      await rt.joinZone(zoneManager.getZoneId(), {
+        userId: session.userId,
+        name: customization.name,
+        jobTitle: "Cư dân mới",
+        customization,
+        x: player.group.position.x,
+        z: player.group.position.z,
+        rotY: player.getYaw(),
+      });
+    })();
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
@@ -385,7 +489,7 @@ export function TempleGameClient() {
           if (keys.has("s") || keys.has("arrowdown")) rawZ += 1;
 
           const { dx, dz } = computeCameraRelativeMove(rawX, rawZ, orbitCam.yaw);
-          player.moveWithCollision(
+          const isMoving = player.moveWithCollision(
             dx,
             dz,
             dt,
@@ -393,6 +497,16 @@ export function TempleGameClient() {
             zoneManager.getBounds(),
             reduced,
           );
+          if (isMoving || wasMovingPrev) {
+            realtimeRef.current?.sendMove(
+              player.group.position.x,
+              player.group.position.z,
+              player.getYaw(),
+              isMoving,
+            );
+          }
+          wasMovingPrev = isMoving;
+          remotePlayers.update(dt, reduced);
 
           const near = curZone === "heritage" ? stations.getNearestStation(player.group.position) : null;
           const nextNearId = near?.id ?? null;
@@ -440,6 +554,8 @@ export function TempleGameClient() {
 
     return () => {
       cancelAnimationFrame(rafId);
+      void realtimeRef.current?.dispose();
+      remotePlayers.clear();
       root.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
@@ -859,7 +975,10 @@ export function TempleGameClient() {
             onOpenHistory={() => setHistoryOpen(true)}
             onOpenMap={() => setMapOpen(true)}
             onOpenInventory={() => setInventoryOpen(true)}
-            onTriggerEmote={(em) => playerRef.current?.triggerEmote(em)}
+            onTriggerEmote={(em) => {
+              playerRef.current?.triggerEmote(em);
+              realtimeRef.current?.sendEmote(em);
+            }}
           />
 
           <div className="hud-bottom">
@@ -888,11 +1007,10 @@ export function TempleGameClient() {
                   className="btn btn-primary"
                   onClick={() => {
                     if (nearbyInteractable.kind === "subway-portal" && nearbyInteractable.targetZone) {
-                      orbitCamRef.current?.resetOccludables();
-                      zoneManagerRef.current?.switchZone(nearbyInteractable.targetZone);
-                      setZoneId(nearbyInteractable.targetZone);
-                      setNearbyInteractable(null);
-                      showToast(`Đã đến ${nearbyInteractable.targetZone === "subway" ? "Ga Tàu Ngầm Ẩn" : nearbyInteractable.targetZone === "downtown" ? "Phố Trung Tâm" : "Khu Di Sản"}`);
+                      travelToZone(
+                        nearbyInteractable.targetZone,
+                        `Đã đến ${nearbyInteractable.targetZone === "subway" ? "Ga Tàu Ngầm Ẩn" : nearbyInteractable.targetZone === "downtown" ? "Phố Trung Tâm" : "Khu Di Sản"}`,
+                      );
                     } else if (nearbyInteractable.kind === "subway-train") {
                       setTrainModalOpen(true);
                     } else if (nearbyInteractable.kind === "job-kiosk") {
@@ -914,6 +1032,7 @@ export function TempleGameClient() {
                 messages={chatMessages}
                 onSendMessage={(msgText, channel) => {
                   playerRef.current?.setChatBubble(msgText);
+                  realtimeRef.current?.sendChat(playerName, msgText, channel);
                   setChatMessages((prev) => [
                     ...prev.slice(-40),
                     {
@@ -1462,25 +1581,69 @@ export function TempleGameClient() {
         coins={coins}
         ownedItemIds={inventory.map((i) => i.id)}
         busy={economyBusy}
-        onBuyItem={(item: ShopCatalogItem) => {
-          if (coins < item.price) return;
-          setCoins((c) => c - item.price);
-          setInventory((prev) => {
-            const existing = prev.find((i) => i.id === item.id);
-            if (existing) {
-              return prev.map((i) => (i.id === item.id ? { ...i, quantity: i.quantity + 1 } : i));
+        onBuyItem={async (item: ShopCatalogItem) => {
+          if (accessTokenRef.current) {
+            setEconomyBusy(true);
+            try {
+              const res = await fetch("/api/economy", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${accessTokenRef.current}`,
+                },
+                body: JSON.stringify({ action: "buy", itemId: item.id }),
+              });
+              const data = (await res.json()) as {
+                ok?: boolean;
+                error?: string;
+                coins?: number;
+                inventory?: Array<{
+                  item_id: string;
+                  name: string;
+                  kind: "wearable" | "collectible" | "consumable";
+                  quantity: number;
+                  wearable_id?: string | null;
+                }>;
+              };
+              if (!res.ok || !data.ok) {
+                showToast(data.error ?? "Không thể mua vật phẩm.");
+                return;
+              }
+              if (typeof data.coins === "number") setCoins(data.coins);
+              if (data.inventory) {
+                setInventory(
+                  data.inventory.map((i) => ({
+                    id: i.item_id,
+                    name: i.name,
+                    kind: i.kind,
+                    quantity: i.quantity,
+                    wearableId: (i.wearable_id as InventoryItemView["wearableId"]) ?? undefined,
+                  })),
+                );
+              }
+            } finally {
+              setEconomyBusy(false);
             }
-            return [
-              ...prev,
-              {
-                id: item.id,
-                name: item.name,
-                kind: item.kind,
-                quantity: 1,
-                wearableId: item.wearableId,
-              },
-            ];
-          });
+          } else {
+            if (coins < item.price) return;
+            setCoins((c) => c - item.price);
+            setInventory((prev) => {
+              const existing = prev.find((i) => i.id === item.id);
+              if (existing) {
+                return prev.map((i) => (i.id === item.id ? { ...i, quantity: i.quantity + 1 } : i));
+              }
+              return [
+                ...prev,
+                {
+                  id: item.id,
+                  name: item.name,
+                  kind: item.kind,
+                  quantity: 1,
+                  wearableId: item.wearableId,
+                },
+              ];
+            });
+          }
           if (item.wearableId) {
             const cur = customization.equippedWearables ?? [];
             if (!cur.includes(item.wearableId)) {
@@ -1489,9 +1652,38 @@ export function TempleGameClient() {
           }
           showToast(`Đã mua ${item.name}!`);
         }}
-        onCompleteJob={(job: CityJobOption) => {
-          setCoins((c) => c + job.reward);
-          setJobTitle(job.id === "delivery" ? "Nhân viên Giao hàng" : "Barista Downtown");
+        onCompleteJob={async (job: CityJobOption) => {
+          if (accessTokenRef.current) {
+            setEconomyBusy(true);
+            try {
+              const res = await fetch("/api/economy", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${accessTokenRef.current}`,
+                },
+                body: JSON.stringify({ action: "job", jobId: job.id }),
+              });
+              const data = (await res.json()) as {
+                ok?: boolean;
+                error?: string;
+                coins?: number;
+                jobTitle?: string;
+                reward?: number;
+              };
+              if (!res.ok || !data.ok) {
+                showToast(data.error ?? "Chưa thể nhận việc lúc này.");
+                return;
+              }
+              if (typeof data.coins === "number") setCoins(data.coins);
+              if (data.jobTitle) setJobTitle(data.jobTitle);
+            } finally {
+              setEconomyBusy(false);
+            }
+          } else {
+            setCoins((c) => c + job.reward);
+            setJobTitle(job.id === "delivery" ? "Nhân viên Giao hàng" : "Barista Downtown");
+          }
           showToast(`Hoàn thành ${job.title}! +${job.reward} Xu`);
           setShopJobMode(null);
         }}
@@ -1522,11 +1714,8 @@ export function TempleGameClient() {
                   className="btn btn-secondary"
                   disabled={!trainState.canBoard}
                   onClick={() => {
-                    orbitCamRef.current?.resetOccludables();
-                    zoneManagerRef.current?.switchZone("heritage");
-                    setZoneId("heritage");
                     setTrainModalOpen(false);
-                    showToast("Tàu đã đưa bạn về Khu Di Sản!");
+                    travelToZone("heritage", "Tàu đã đưa bạn về Khu Di Sản!");
                   }}
                 >
                   🏮 Về Khu Di Sản
@@ -1536,11 +1725,8 @@ export function TempleGameClient() {
                   className="btn btn-primary"
                   disabled={!trainState.canBoard}
                   onClick={() => {
-                    orbitCamRef.current?.resetOccludables();
-                    zoneManagerRef.current?.switchZone("downtown");
-                    setZoneId("downtown");
                     setTrainModalOpen(false);
-                    showToast("Chào mừng đến Phố Trung Tâm (Downtown)!");
+                    travelToZone("downtown", "Chào mừng đến Phố Trung Tâm (Downtown)!");
                   }}
                 >
                   🏙️ Sang Phố Trung Tâm

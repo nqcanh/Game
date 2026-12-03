@@ -664,6 +664,14 @@ export class ChibiCharacter {
     return true;
   }
 
+  public getYaw(): number {
+    return this.rig.rotation.y;
+  }
+
+  public setYaw(yaw: number): void {
+    this.rig.rotation.y = yaw;
+  }
+
   public faceTowards(tx: number, tz: number): void {
     const dx = tx - this.group.position.x;
     const dz = tz - this.group.position.z;
