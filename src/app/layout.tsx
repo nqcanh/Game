@@ -3,9 +3,9 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
-  title: "Chùa Linh 3D — Huyền Học AI (Tử vi, Cân xương, Tarot, Hoàng đạo)",
+  title: "The Hidden Subway Game — 3D City Roleplay & Heritage Temple",
   description:
-    "Hành hương Chùa Linh 3D tương tác: Xin quẻ, Tử vi 12 cung, Cân xương, Tarot, Cung hoàng đạo, Bát tự & Thần số học với Gemini AI và giọng đọc tiếng Việt.",
+    "Khám phá thành phố nhập vai 3D kết nối qua ga tàu điện ngầm ẩn, khu di sản Chùa Linh với Gemini AI, hệ thống nghề nghiệp, cửa hàng và nhiều người chơi trực tuyến.",
 };
 
 export const viewport: Viewport = {

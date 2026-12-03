@@ -1,39 +1,90 @@
-# Chùa Linh — Trải nghiệm hành hương 3D
+# The Hidden Subway Game
 
-Ứng dụng web 3D nhập vai xây dựng bằng **Vite + TypeScript + Three.js**, cho phép khách hành hương điều khiển nhân vật Chibi dạo bước trong gian chùa và trải nghiệm các gian **Xin quẻ**, **Cân xương**, **Bói Tarot**, **Cung hoàng đạo** (cùng gian **Tử vi — Giai đoạn 2** đã chuẩn bị sẵn).
+Ứng dụng web game nhập vai thành phố 3D nhiều người chơi xây dựng trên **Next.js 15 + React 19 + Three.js + Supabase + Google Gemini AI**, triển khai trên **Vercel**.
 
-## Cách chạy
+Người chơi tạo nhân vật Chibi 3D, khám phá **Khu Di Sản (Chùa Linh & Quảng trường)** với các quầy huyền học AI, bước xuống **Ga Tàu Điện Ngầm Ẩn (The Hidden Subway)** để di chuyển sang **Khu Phố Trung Tâm (Downtown)** làm nhiệm vụ, kiếm Xu, mua sắm phụ kiện và trò chuyện cùng người chơi khác theo thời gian thực.
 
-```bash
-npm install
-npm run dev
-```
+---
 
-Build bản production:
+## Tính năng chính
 
-```bash
-npm run build
-```
+- **Thành phố đa khu vực (Multi-Zone 3D):**
+  - **Heritage District:** Chùa Linh 3D (Xin quẻ, Tử vi, Bát tự, Cân xương, Tarot, Cung hoàng đạo, Thần số học tích hợp Gemini AI & giọng đọc TTS), Quảng trường & lối xuống ga tàu ngầm.
+  - **The Hidden Subway:** Ga ngầm với tàu chạy đồng bộ theo thời gian thực để di chuyển giữa các khu vực.
+  - **Downtown District:** Phố trung tâm với trạm nhận việc (Delivery / Barista), cửa hàng phụ kiện 3D & vật phẩm.
+- **Nhân vật & Điều khiển 3D:**
+  - Tùy biến Chibi (tóc, áo, quần, phụ kiện 3D, màu da), biểu cảm (Wave, Cheer, Sit, Dance) và bong bóng chat trên đầu.
+  - Camera xoay 360° chống che khuất tầm nhìn (raycast + làm mờ cột/mái chắn ngang) và di chuyển theo hướng camera trên cả PC (WASD) lẫn Mobile (Joystick).
+- **Nhập vai & Nhiều người chơi (Multiplayer):**
+  - Đồng bộ vị trí, trạng thái, emote và chat (Khu vực / Toàn thành phố) qua **Supabase Realtime**.
+  - Lưu hồ sơ, ví Xu, túi đồ và nhật ký công việc qua **Supabase Postgres** + Anonymous Auth (tự động chuyển sang chế độ Offline nếu chưa cấu hình Supabase).
+
+---
+
+## Công nghệ sử dụng
+
+- **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Three.js
+- **Backend & AI:** Next.js Route Handlers, Google Gemini (`@google/genai`), Web Speech / Gemini TTS
+- **Multiplayer & Database:** Supabase (Realtime Presence/Broadcast, Anonymous Auth, Postgres + RLS)
+- **Testing & Quality:** Vitest, ESLint, `tsc --noEmit`, Architecture Boundary Checker
+- **Hosting:** Vercel
+
+---
 
 ## Cấu trúc thư mục
 
 ```text
 src/
-├── scene/          # Không gian nội thất chùa 3D, ánh sáng ACES, đèn lồng, bàn thờ chính
-├── characters/     # Nhân vật Chibi (LatheGeometry), 4 trang phục, bảng tên 2 dòng
-├── stations/       # 5 gian tương tác & hoạt ảnh (Xin quẻ, Cân xương, Tarot, Hoàng đạo, Tử vi)
-├── data/           # Dữ liệu quẻ xăm, bảng cân xương, 22 lá Tarot, 12 cung hoàng đạo
-├── ui/             # Màn hình tạo nhân vật, HUD kính mờ + joystick, tờ kết quả, lịch sử
-├── utils/          # localStorage (try/catch), clipboard (try/catch), reduced-motion, types
-├── styles/         # CSS bảng màu (#1a0c09, #c8372d, #e8b04a, #f3ead6), Georgia serif
-└── main.ts         # Điểm khởi chạy vòng lặp render & điều phối luồng người dùng
+├── app/                # Next.js App Router pages & API routes (/api/reading, /api/tts, /api/player, /api/economy)
+├── backend/
+│   ├── ai/             # Gemini client, guardrails, prompts
+│   ├── data/           # Dữ liệu quẻ xăm, cân xương, tử vi
+│   ├── domain/         # Logic thuần (bát tự, cân xương, tử vi, tarot, thần số học, lịch âm)
+│   ├── lib/            # Env config, rate limiter, Supabase server client
+│   └── services/       # Reading service, Economy service
+├── frontend/
+│   ├── components/     # UI game, HUD nhập vai, modal kết quả & lịch sử
+│   ├── game/           # Three.js scenes, Chibi rig, camera controller, zones, NPC & remote players
+│   ├── hooks/          # useReadingStream, useSpeech
+│   ├── services/       # API client, Supabase Realtime client
+│   └── tts/            # Speech queue & providers
+└── shared/             # Constants & DTO types dùng chung
 ```
 
-## Hướng dẫn mở rộng dữ liệu
+---
 
-- **Thêm quẻ mới:** Mở `src/data/fortunes.ts`, thêm phần tử vào mảng `items` của chủ đề tương ứng (`tinh-duyen`, `su-nghiep`, `tai-loc`, `suc-khoe`) với `number` (1–99), `title`, `level` (`Thượng cát` | `Trung cát` | `Bình`), `meaning`, `luckyNumber`, `luckyColor`.
-- **Đổi bảng Cân xương:** Mở `src/data/can-xuong.ts`, chỉnh sửa các mảng trọng lượng `YEAR_CAN_CHI_WEIGHTS`, `MONTH_WEIGHTS_CHI`, `DAY_WEIGHTS_CHI`, `HOUR_WEIGHTS` (tất cả lưu bằng số nguyên đơn vị *chỉ*, 1 lượng = 10 chỉ) hoặc thay đổi 5 mức luận giải trong `getCanXuongInterpretation`.
+## Cài đặt & Chạy local
+
+1. Cài dependencies:
+   ```bash
+   npm install
+   ```
+2. Tạo file `.env.local` từ `.env.example`:
+   ```bash
+   cp .env.example .env.local
+   ```
+   Điền `GEMINI_API_KEY` (và `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` nếu bật multiplayer & lưu trữ đám mây).
+3. Chạy môi trường dev:
+   ```bash
+   npm run dev
+   ```
+
+---
+
+## Scripts kiểm tra chất lượng
+
+```bash
+npm run typecheck         # Kiểm tra TypeScript
+npm run lint              # Kiểm tra ESLint
+npm run test              # Chạy unit tests với Vitest
+npm run check:boundaries  # Kiểm tra ranh giới import frontend/backend/shared
+npm run build             # Build production Next.js
+```
+
+---
 
 ## Tài liệu
-- [SRS / PRD Chùa Linh](docs/product/chua-linh-srs.md)
-- [Tổng kết thực hiện](docs/IMPLEMENTATION_SUMMARY.md)
+
+- [Design Spec — The Hidden Subway Game](docs/superpowers/specs/2026-12-03-the-hidden-subway-game-design.md)
+- [SRS / PRD — The Hidden Subway Game](docs/product/the-hidden-subway-srs.md)
+- [Implementation Plan](docs/superpowers/plans/2026-12-03-the-hidden-subway-game.md)
