@@ -88,3 +88,4 @@ npm run build             # Build production Next.js
 - [Design Spec — The Hidden Subway Game](docs/superpowers/specs/2026-12-03-the-hidden-subway-game-design.md)
 - [SRS / PRD — The Hidden Subway Game](docs/product/the-hidden-subway-srs.md)
 - [Implementation Plan](docs/superpowers/plans/2026-12-03-the-hidden-subway-game.md)
+https://game-jgl3.vercel.app
