@@ -7,6 +7,8 @@ export interface TempleSceneContext {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   obstacles: CircleObstacle[];
+  occludables: THREE.Object3D[];
+  colliders: THREE.Object3D[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   update(elapsed: number, playerPos: THREE.Vector3, reducedMotion: boolean): void;
   resize(): void;
@@ -193,8 +195,11 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
   addOuterCladding(-6.75, 11.12, 8.6, 0.18);
   addOuterCladding(6.75, 11.12, 8.6, 0.18);
 
+  const occludables: THREE.Object3D[] = [];
+  const colliders: THREE.Object3D[] = [];
   const templeRoof = buildTempleRoof(22, 22, 6.2);
   scene.add(templeRoof);
+  occludables.push(templeRoof);
 
   // Hiên trước mặt tiền: cột tròn đỏ đế đá, cửa gỗ chấm đinh vàng, bảng hiệu "Chùa Linh", bậc thềm & đôi nghê đá
   [-9.5, -6.2, -3.0, 3.0, 6.2, 9.5].forEach((px) => {
@@ -299,10 +304,14 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
     [5.2, 6.5],
   ];
   for (const [px, pz] of pillarPositions) {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 6.0, 16), wallMat);
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.4, 6.0, 16),
+      wallMat.clone(),
+    );
     pillar.position.set(px, 3.0, pz);
     pillar.castShadow = true;
     scene.add(pillar);
+    occludables.push(pillar);
 
     for (const ry of [0.35, 2.8, 5.4]) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.06, 10, 24), goldMat);
@@ -521,6 +530,8 @@ export function createTempleScene(container: HTMLElement): TempleSceneContext {
     camera,
     renderer,
     obstacles,
+    occludables,
+    colliders,
     bounds,
     update(elapsed: number, playerPos: THREE.Vector3, reducedMotion: boolean) {
       const outsideFactor = THREE.MathUtils.clamp((playerPos.z - 10.2) / 2.8, 0, 1);

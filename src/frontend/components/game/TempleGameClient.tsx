@@ -19,6 +19,8 @@ import {
   SKIN_COLORS,
 } from "@/frontend/game/chibiCharacter";
 import { createExteriorScene } from "@/frontend/game/exteriorScene";
+import { OrbitCameraController } from "@/frontend/game/cameraController";
+import { computeCameraRelativeMove } from "@/frontend/game/movement";
 import { createNpcManager } from "@/frontend/game/npcManager";
 import { getAnimDuration, prefersReducedMotion } from "@/frontend/game/reducedMotion";
 import { createStationManager, type StationManager } from "@/frontend/game/stations/stationManager";
@@ -104,6 +106,7 @@ export function TempleGameClient() {
   const setupOpenRef = useRef(true);
   const previewYawRef = useRef(0);
   const dragSetupRef = useRef(false);
+  const orbitCamRef = useRef<OrbitCameraController | null>(null);
   const zoomRef = useRef(4.6);
   const keysRef = useRef(new Set<string>());
   const joystickRef = useRef({ x: 0, y: 0 });
@@ -214,9 +217,13 @@ export function TempleGameClient() {
     templeRef.current = temple;
     stationsRef.current = stations;
     playerRef.current = player;
+    const orbitCam = new OrbitCameraController();
+    orbitCam.distance = zoomRef.current;
+    orbitCamRef.current = orbitCam;
 
     const clampZoom = (val: number) => THREE.MathUtils.clamp(val, 2.2, 11.0);
     const applyZoomFov = () => {
+      orbitCam.distance = zoomRef.current;
       const targetFov = THREE.MathUtils.clamp(38 + zoomRef.current * 3.2, 42, 74);
       if (Math.abs(temple.camera.fov - targetFov) > 0.1) {
         temple.camera.fov = targetFov;
@@ -269,20 +276,31 @@ export function TempleGameClient() {
     const onResize = () => temple.resize();
 
     let dragLastX = 0;
+    let dragLastY = 0;
+    let draggingOrbit = false;
     const onPointerDown = (e: PointerEvent) => {
       if (setupOpenRef.current) {
         dragSetupRef.current = true;
         dragLastX = e.clientX;
+      } else if (startedRef.current && !modalOpenRef.current) {
+        draggingOrbit = true;
+        dragLastX = e.clientX;
+        dragLastY = e.clientY;
       }
     };
     const onPointerMove = (e: PointerEvent) => {
       if (dragSetupRef.current && setupOpenRef.current) {
         previewYawRef.current += (e.clientX - dragLastX) * 0.014;
         dragLastX = e.clientX;
+      } else if (draggingOrbit && startedRef.current && !modalOpenRef.current) {
+        orbitCam.handleDrag(e.clientX - dragLastX, e.clientY - dragLastY);
+        dragLastX = e.clientX;
+        dragLastY = e.clientY;
       }
     };
     const onPointerUp = () => {
       dragSetupRef.current = false;
+      draggingOrbit = false;
     };
 
     root.addEventListener("pointerdown", onPointerDown);
@@ -321,13 +339,14 @@ export function TempleGameClient() {
         if (!modalOpenRef.current && !busyRef.current) {
           const joy = joystickRef.current;
           const keys = keysRef.current;
-          let dx = joy.x;
-          let dz = joy.y;
-          if (keys.has("a") || keys.has("arrowleft")) dx -= 1;
-          if (keys.has("d") || keys.has("arrowright")) dx += 1;
-          if (keys.has("w") || keys.has("arrowup")) dz -= 1;
-          if (keys.has("s") || keys.has("arrowdown")) dz += 1;
+          let rawX = joy.x;
+          let rawZ = joy.y;
+          if (keys.has("a") || keys.has("arrowleft")) rawX -= 1;
+          if (keys.has("d") || keys.has("arrowright")) rawX += 1;
+          if (keys.has("w") || keys.has("arrowup")) rawZ -= 1;
+          if (keys.has("s") || keys.has("arrowdown")) rawZ += 1;
 
+          const { dx, dz } = computeCameraRelativeMove(rawX, rawZ, orbitCam.yaw);
           player.moveWithCollision(dx, dz, dt, temple.obstacles, temple.bounds, reduced);
 
           const near = stations.getNearestStation(player.group.position);
@@ -346,22 +365,19 @@ export function TempleGameClient() {
         }
 
         if (overviewRef.current) {
+          orbitCam.resetOccludables();
           const highCam = new THREE.Vector3(10, 22, 42);
           temple.camera.position.lerp(highCam, reduced ? 1 : 0.08);
           temple.camera.lookAt(8, 3.0, 10);
         } else {
-          const isOutside = player.group.position.z > 10.8;
-          const maxHeight = isOutside ? 11.0 : 5.5;
-          const camHeight = THREE.MathUtils.clamp(1.5 + zoomRef.current * 0.42, 2.0, maxHeight);
-          const camX = isOutside
-            ? player.group.position.x
-            : THREE.MathUtils.clamp(player.group.position.x * 0.72, -7.2, 7.2);
-          const camZ = isOutside
-            ? player.group.position.z + zoomRef.current * 1.15
-            : THREE.MathUtils.clamp(player.group.position.z + zoomRef.current, -8.0, 13.5);
-          const targetCam = new THREE.Vector3(camX, camHeight, camZ);
-          temple.camera.position.lerp(targetCam, reduced ? 1 : 0.12);
-          temple.camera.lookAt(player.group.position.x, 1.35, player.group.position.z - 1.5);
+          orbitCam.update(
+            temple.camera,
+            player.group.position,
+            temple.occludables,
+            temple.colliders,
+            dt,
+            reduced,
+          );
         }
       }
 
