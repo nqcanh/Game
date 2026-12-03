@@ -2,6 +2,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import * as THREE from "three";
+import { ChatPanel, type ChatMessageItem } from "./ChatPanel";
+import { InventoryModal, type InventoryItemView } from "./InventoryModal";
+import { PlayerHud, type ZoneSummary } from "./PlayerHud";
+import { SubwayMapModal } from "./SubwayMapModal";
 import { Disclaimer } from "@/frontend/components/reading/Disclaimer";
 import { HistoryClient } from "@/frontend/components/reading/HistoryClient";
 import { FORTUNE_TITLES, HOURS, HOUR_VALUE } from "@/frontend/components/reading/ReadingClient";
@@ -70,8 +74,17 @@ export function TempleGameClient() {
   const [busyAnim, setBusyAnim] = useState(false);
   const [resultOpen, setResultOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const [historyCount, setHistoryCount] = useState(0);
   const [overviewMode, setOverviewMode] = useState(false);
+  const [zoneId, setZoneId] = useState<ZoneSummary["id"]>("heritage");
+  const [coins, setCoins] = useState(50);
+  const [jobTitle, setJobTitle] = useState("Cư dân mới");
+  const [inventory, setInventory] = useState<InventoryItemView[]>([]);
+  const [onlineCount, setOnlineCount] = useState(1);
+  const [isOfflineMode, setIsOfflineMode] = useState(true);
+  const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -130,9 +143,9 @@ export function TempleGameClient() {
   }, [overviewMode]);
 
   useEffect(() => {
-    modalOpenRef.current = setupOpen || resultOpen || historyOpen;
+    modalOpenRef.current = setupOpen || resultOpen || historyOpen || mapOpen || inventoryOpen;
     setupOpenRef.current = setupOpen;
-  }, [historyOpen, resultOpen, setupOpen]);
+  }, [historyOpen, inventoryOpen, mapOpen, resultOpen, setupOpen]);
 
   const updateCustomization = useCallback((patch: Partial<CharacterCustomization>) => {
     setCustomization((prev) => {
@@ -786,73 +799,29 @@ export function TempleGameClient() {
       {/* HUD Layer */}
       {started && (
         <div id="hud-layer" className="active">
-          <div className="hud-top">
-            <div className="glass-panel hud-status">
-              <h2>🏮 Chùa Linh</h2>
-              <p>
-                {busyAnim
-                  ? "Đang thực hiện nghi thức & kết nối luận giải..."
-                  : nearbyStation
-                    ? `Bạn đang ở gian: ${nearbyStation.name}`
-                    : "Đi dạo quanh chùa bằng WASD / Joystick hoặc chọn nhanh gian bên phải."}
-              </p>
-            </div>
-
-            <div className="hud-actions-group">
-              <div className="station-shortcuts" role="group" aria-label="Đi nhanh tới các gian">
-                {STATION_PILLS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`btn btn-secondary shortcut-btn ${nearbyStation?.id === p.id ? "active-pill" : ""}`}
-                    onClick={() => teleportToStation(p.id)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              <div className="zoom-controls" role="group" aria-label="Thu nhỏ phóng to góc nhìn">
-                <button
-                  type="button"
-                  className="btn btn-secondary zoom-btn"
-                  aria-label="Phóng to"
-                  onClick={() => adjustZoom(-1.0)}
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary zoom-btn"
-                  aria-label="Thu nhỏ"
-                  onClick={() => adjustZoom(1.0)}
-                >
-                  −
-                </button>
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                aria-pressed={overviewMode}
-                onClick={() => setOverviewMode((v) => !v)}
-              >
-                {overviewMode ? "🚶 Theo nhân vật" : "🔭 Toàn cảnh"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setSetupOpen(true)}
-              >
-                👤 Đổi đồ / Tên
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setHistoryOpen(true)}
-              >
-                📜 Lịch sử ({historyCount})
-              </button>
-            </div>
-          </div>
+          <PlayerHud
+            playerName={playerName}
+            jobTitle={jobTitle}
+            coins={coins}
+            zoneId={zoneId}
+            onlineCount={onlineCount}
+            isOfflineMode={isOfflineMode}
+            busyAnim={busyAnim}
+            nearbyLabel={nearbyStation?.name ?? null}
+            nearbyStationId={nearbyStation?.id ?? null}
+            stationPills={STATION_PILLS}
+            overviewMode={overviewMode}
+            historyCount={historyCount}
+            inventoryCount={inventory.reduce((sum, i) => sum + i.quantity, 0)}
+            onTeleportStation={teleportToStation}
+            onAdjustZoom={adjustZoom}
+            onToggleOverview={() => setOverviewMode((v) => !v)}
+            onOpenSetup={() => setSetupOpen(true)}
+            onOpenHistory={() => setHistoryOpen(true)}
+            onOpenMap={() => setMapOpen(true)}
+            onOpenInventory={() => setInventoryOpen(true)}
+            onTriggerEmote={(em) => playerRef.current?.triggerEmote(em)}
+          />
 
           <div className="hud-bottom">
             <div
@@ -872,6 +841,25 @@ export function TempleGameClient() {
             >
               <div id="joystick-knob" ref={joyKnobRef} />
             </div>
+
+            {!nearbyStation && !busyAnim && !resultOpen && (
+              <ChatPanel
+                messages={chatMessages}
+                onSendMessage={(msgText, channel) => {
+                  playerRef.current?.setChatBubble(msgText);
+                  setChatMessages((prev) => [
+                    ...prev.slice(-40),
+                    {
+                      id: `${Date.now()}-${Math.random()}`,
+                      sender: playerName,
+                      text: msgText,
+                      channel,
+                      ts: Date.now(),
+                    },
+                  ]);
+                }}
+              />
+            )}
 
             {nearbyStation && !busyAnim && !resultOpen && (
               <form
@@ -1384,6 +1372,24 @@ export function TempleGameClient() {
           </div>
         </div>
       )}
+      <SubwayMapModal
+        open={mapOpen}
+        currentZone={zoneId}
+        onClose={() => setMapOpen(false)}
+      />
+
+      <InventoryModal
+        open={inventoryOpen}
+        coins={coins}
+        items={inventory}
+        equippedWearables={customization.equippedWearables ?? []}
+        onToggleWearable={(id) => {
+          const cur = customization.equippedWearables ?? [];
+          const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+          updateCustomization({ equippedWearables: next });
+        }}
+        onClose={() => setInventoryOpen(false)}
+      />
     </div>
   );
 }
