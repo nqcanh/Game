@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { CharacterCustomization, CircleObstacle, OutfitId } from "./types";
+import type { CharacterCustomization, CircleObstacle, EmoteId, OutfitId, WearableId } from "./types";
 
 export interface OutfitConfig {
   id: OutfitId;
@@ -68,6 +68,12 @@ export const ACCESSORY_OPTIONS = [
   { id: "khan-choang", label: "Khăn choàng" },
   { id: "ngoc-boi", label: "Ngọc bội" },
   { id: "none", label: "Không phụ kiện" },
+];
+
+export const WEARABLE_OPTIONS: Array<{ id: WearableId; label: string; price: number }> = [
+  { id: "subway-cap", label: "Mũ Tàu Ngầm", price: 60 },
+  { id: "backpack", label: "Ba lô Du hành", price: 90 },
+  { id: "barista-apron", label: "Tạp dề Barista", price: 75 },
 ];
 
 export const SKIN_COLORS = [
@@ -173,19 +179,25 @@ export class ChibiCharacter {
   private readonly rig = new THREE.Group();
   private readonly hairGroup = new THREE.Group();
   private readonly accessoryGroup = new THREE.Group();
+  private readonly wearablesGroup = new THREE.Group();
 
   private shirtMat!: THREE.MeshStandardMaterial;
   private pantsMat!: THREE.MeshStandardMaterial;
   private skinMat!: THREE.MeshStandardMaterial;
   private hairMat!: THREE.MeshStandardMaterial;
 
-  private leftArm!: THREE.Mesh;
-  private rightArm!: THREE.Mesh;
+  private leftArmPivot!: THREE.Group;
+  private rightArmPivot!: THREE.Group;
   private nameSprite: THREE.Sprite | null = null;
+  private chatSprite: THREE.Sprite | null = null;
+  private chatTimer: ReturnType<typeof setTimeout> | null = null;
   private subtitle: string;
   private currentName: string;
   private currentMode: "full" | "short" | "hidden" = "full";
   private walkPhase = 0;
+  private activeEmote: EmoteId = "idle";
+  private emoteTimer = 0;
+  private emotePhase = 0;
 
   constructor(config: CharacterCustomization, subtitle?: string);
   constructor(initialName: string, initialOutfit: OutfitId, subtitle?: string);
@@ -242,16 +254,35 @@ export class ChibiCharacter {
     upperMesh.castShadow = true;
     this.rig.add(upperMesh);
 
-    const armGeo = new THREE.CapsuleGeometry(0.075, 0.22, 6, 10);
-    this.leftArm = new THREE.Mesh(armGeo, this.shirtMat);
-    this.leftArm.position.set(-0.34, 0.72, 0);
-    this.leftArm.rotation.z = 0.35;
-    this.rig.add(this.leftArm);
+    const buildArmPivot = (name: string, xPos: number, restTiltZ: number): THREE.Group => {
+      const pivot = new THREE.Group();
+      pivot.name = name;
+      pivot.position.set(xPos, 0.86, 0);
+      pivot.rotation.z = restTiltZ;
 
-    this.rightArm = new THREE.Mesh(armGeo, this.shirtMat);
-    this.rightArm.position.set(0.34, 0.72, 0);
-    this.rightArm.rotation.z = -0.35;
-    this.rig.add(this.rightArm);
+      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.13, 6, 10), this.shirtMat);
+      sleeve.position.set(0, -0.09, 0);
+      sleeve.castShadow = true;
+      pivot.add(sleeve);
+
+      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.11, 6, 10), this.skinMat);
+      forearm.position.set(0, -0.21, 0);
+      forearm.castShadow = true;
+      pivot.add(forearm);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), this.skinMat);
+      hand.position.set(0, -0.3, 0);
+      hand.castShadow = true;
+      pivot.add(hand);
+
+      return pivot;
+    };
+
+    this.leftArmPivot = buildArmPivot("leftArmPivot", -0.25, -0.18);
+    this.rig.add(this.leftArmPivot);
+
+    this.rightArmPivot = buildArmPivot("rightArmPivot", 0.25, 0.18);
+    this.rig.add(this.rightArmPivot);
 
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 20), this.skinMat);
     head.scale.set(1.05, 0.92, 0.96);
@@ -273,6 +304,7 @@ export class ChibiCharacter {
 
     this.rig.add(this.hairGroup);
     this.rig.add(this.accessoryGroup);
+    this.rig.add(this.wearablesGroup);
   }
 
   private rebuildHair(style: string): void {
@@ -365,6 +397,54 @@ export class ChibiCharacter {
     }
   }
 
+  private rebuildWearables(wearables: WearableId[] = []): void {
+    this.wearablesGroup.clear();
+    if (wearables.includes("subway-cap")) {
+      const capGroup = new THREE.Group();
+      capGroup.name = "wearable-subway-cap";
+      const crown = new THREE.Mesh(
+        new THREE.SphereGeometry(0.45, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.48),
+        new THREE.MeshStandardMaterial({ color: 0x1d3557, roughness: 0.55 }),
+      );
+      crown.position.set(0, 1.46, 0);
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.47, 0.47, 0.04, 18, 1, false, -Math.PI * 0.35, Math.PI * 0.7),
+        new THREE.MeshStandardMaterial({ color: 0xe8b04a, roughness: 0.4 }),
+      );
+      brim.position.set(0, 1.54, 0.08);
+      capGroup.add(crown, brim);
+      this.wearablesGroup.add(capGroup);
+    }
+    if (wearables.includes("backpack")) {
+      const packGroup = new THREE.Group();
+      packGroup.name = "wearable-backpack";
+      const bag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.42, 0.2),
+        new THREE.MeshStandardMaterial({ color: 0x2b6cb0, roughness: 0.65 }),
+      );
+      bag.position.set(0, 0.72, -0.34);
+      bag.castShadow = true;
+      const pocket = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.18, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0xf37021, roughness: 0.6 }),
+      );
+      pocket.position.set(0, 0.66, -0.45);
+      packGroup.add(bag, pocket);
+      this.wearablesGroup.add(packGroup);
+    }
+    if (wearables.includes("barista-apron")) {
+      const apronGroup = new THREE.Group();
+      apronGroup.name = "wearable-barista-apron";
+      const apron = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.34, 0.39, 0.52, 16, 1, true, -Math.PI * 0.4, Math.PI * 0.8),
+        new THREE.MeshStandardMaterial({ color: 0x2f5233, roughness: 0.7, side: THREE.DoubleSide }),
+      );
+      apron.position.set(0, 0.52, 0.03);
+      apronGroup.add(apron);
+      this.wearablesGroup.add(apronGroup);
+    }
+  }
+
   public applyCustomization(cfg: CharacterCustomization): void {
     this.skinMat.color.setHex(cfg.skinColor);
     this.shirtMat.color.setHex(cfg.shirtColor);
@@ -372,6 +452,7 @@ export class ChibiCharacter {
     this.hairMat.color.setHex(cfg.hairColor);
     this.rebuildHair(cfg.hairStyle);
     this.rebuildAccessory(cfg.accessory);
+    this.rebuildWearables(cfg.equippedWearables ?? []);
     this.setName(cfg.name);
   }
 
@@ -397,7 +478,7 @@ export class ChibiCharacter {
       this.nameSprite.material.dispose();
       this.nameSprite = null;
     }
-    if (this.currentMode === "hidden") return;
+    if (this.currentMode === "hidden" || typeof document === "undefined") return;
 
     const isShort = this.currentMode === "short";
     const c = document.createElement("canvas");
@@ -433,6 +514,110 @@ export class ChibiCharacter {
     this.group.add(this.nameSprite);
   }
 
+  public setChatBubble(text: string | null, durationMs = 5000): void {
+    if (this.chatTimer) {
+      clearTimeout(this.chatTimer);
+      this.chatTimer = null;
+    }
+    if (this.chatSprite) {
+      this.group.remove(this.chatSprite);
+      this.chatSprite.material.map?.dispose();
+      this.chatSprite.material.dispose();
+      this.chatSprite = null;
+    }
+    const clean = text?.trim().slice(0, 64);
+    if (!clean || typeof document === "undefined") return;
+
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 112;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "rgba(250, 246, 238, 0.94)";
+    ctx.strokeStyle = "#d99b38";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(16, 10, c.width - 32, c.height - 26, 22);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#1a0c09";
+    ctx.font = 'bold 26px "Segoe UI", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(clean, 256, 52, 448);
+
+    const tex = new THREE.CanvasTexture(c);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    this.chatSprite = new THREE.Sprite(mat);
+    this.chatSprite.scale.set(1.9, 0.42, 1);
+    this.chatSprite.position.set(0, 2.75, 0);
+    this.group.add(this.chatSprite);
+
+    this.chatTimer = setTimeout(() => {
+      this.setChatBubble(null);
+    }, durationMs);
+  }
+
+  public triggerEmote(emote: EmoteId, duration = 2.6): void {
+    this.activeEmote = emote;
+    this.emoteTimer = emote === "idle" ? 0 : duration;
+    this.emotePhase = 0;
+  }
+
+  public getActiveEmote(): EmoteId {
+    return this.activeEmote;
+  }
+
+  public updateAnimation(dt: number, isMoving: boolean, reducedMotion: boolean): void {
+    if (this.emoteTimer > 0) {
+      this.emoteTimer -= dt;
+      if (this.emoteTimer <= 0) {
+        this.activeEmote = "idle";
+        this.emoteTimer = 0;
+      }
+    }
+
+    if (reducedMotion) {
+      this.rig.position.y = 0;
+      this.leftArmPivot.rotation.set(0, 0, -0.18);
+      this.rightArmPivot.rotation.set(0, 0, 0.18);
+      return;
+    }
+
+    if (isMoving) {
+      this.activeEmote = "idle";
+      this.emoteTimer = 0;
+      this.walkPhase += dt * 11;
+      this.rig.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.08;
+      this.leftArmPivot.rotation.set(Math.sin(this.walkPhase) * 0.55, 0, -0.18);
+      this.rightArmPivot.rotation.set(-Math.sin(this.walkPhase) * 0.55, 0, 0.18);
+      return;
+    }
+
+    this.emotePhase += dt * 6;
+    if (this.activeEmote === "wave") {
+      this.rig.position.y = THREE.MathUtils.lerp(this.rig.position.y, 0, 0.2);
+      this.leftArmPivot.rotation.set(0, 0, -0.18);
+      this.rightArmPivot.rotation.set(0, 0, 2.4 + Math.sin(this.emotePhase * 1.8) * 0.35);
+    } else if (this.activeEmote === "cheer") {
+      this.rig.position.y = Math.abs(Math.sin(this.emotePhase * 1.4)) * 0.14;
+      this.leftArmPivot.rotation.set(0, 0, -2.5);
+      this.rightArmPivot.rotation.set(0, 0, 2.5);
+    } else if (this.activeEmote === "sit") {
+      this.rig.position.y = THREE.MathUtils.lerp(this.rig.position.y, -0.18, 0.2);
+      this.leftArmPivot.rotation.set(-0.45, 0, -0.15);
+      this.rightArmPivot.rotation.set(-0.45, 0, 0.15);
+    } else if (this.activeEmote === "dance") {
+      this.rig.position.y = Math.abs(Math.sin(this.emotePhase * 1.5)) * 0.1;
+      this.leftArmPivot.rotation.set(Math.sin(this.emotePhase) * 0.7, 0, -0.45 - Math.cos(this.emotePhase) * 0.3);
+      this.rightArmPivot.rotation.set(-Math.sin(this.emotePhase) * 0.7, 0, 0.45 + Math.cos(this.emotePhase) * 0.3);
+    } else {
+      this.rig.position.y = THREE.MathUtils.lerp(this.rig.position.y, Math.sin(this.emotePhase * 0.4) * 0.015, 0.15);
+      this.leftArmPivot.rotation.set(0, 0, -0.18);
+      this.rightArmPivot.rotation.set(0, 0, 0.18);
+    }
+  }
+
   public moveWithCollision(
     dx: number,
     dz: number,
@@ -443,9 +628,7 @@ export class ChibiCharacter {
   ): boolean {
     const len = Math.hypot(dx, dz);
     if (len < 0.05) {
-      this.rig.position.y = THREE.MathUtils.lerp(this.rig.position.y, 0, 0.2);
-      this.leftArm.rotation.x = 0;
-      this.rightArm.rotation.x = 0;
+      this.updateAnimation(dt, false, reducedMotion);
       return false;
     }
 
@@ -477,12 +660,7 @@ export class ChibiCharacter {
     while (diff < -Math.PI) diff += Math.PI * 2;
     this.rig.rotation.y += diff * (reducedMotion ? 1 : Math.min(1, dt * 12));
 
-    if (!reducedMotion) {
-      this.walkPhase += dt * 11;
-      this.rig.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.09;
-      this.leftArm.rotation.x = Math.sin(this.walkPhase) * 0.45;
-      this.rightArm.rotation.x = -Math.sin(this.walkPhase) * 0.45;
-    }
+    this.updateAnimation(dt, true, reducedMotion);
     return true;
   }
 
