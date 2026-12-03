@@ -5,7 +5,11 @@ import * as THREE from "three";
 import { ChatPanel, type ChatMessageItem } from "./ChatPanel";
 import { InventoryModal, type InventoryItemView } from "./InventoryModal";
 import { PlayerHud, type ZoneSummary } from "./PlayerHud";
+import { ShopJobModal, type CityJobOption, type ShopCatalogItem } from "./ShopJobModal";
 import { SubwayMapModal } from "./SubwayMapModal";
+import { getTrainState } from "@/frontend/game/zones/subwaySchedule";
+import type { ZoneInteractable } from "@/frontend/game/zones/types";
+import { ZoneManager } from "@/frontend/game/zones/zoneManager";
 import { Disclaimer } from "@/frontend/components/reading/Disclaimer";
 import { HistoryClient } from "@/frontend/components/reading/HistoryClient";
 import { FORTUNE_TITLES, HOURS, HOUR_VALUE } from "@/frontend/components/reading/ReadingClient";
@@ -79,6 +83,10 @@ export function TempleGameClient() {
   const [historyCount, setHistoryCount] = useState(0);
   const [overviewMode, setOverviewMode] = useState(false);
   const [zoneId, setZoneId] = useState<ZoneSummary["id"]>("heritage");
+  const [nearbyInteractable, setNearbyInteractable] = useState<ZoneInteractable | null>(null);
+  const [shopJobMode, setShopJobMode] = useState<"shop" | "job" | null>(null);
+  const [trainModalOpen, setTrainModalOpen] = useState(false);
+  const [economyBusy, setEconomyBusy] = useState(false);
   const [coins, setCoins] = useState(50);
   const [jobTitle, setJobTitle] = useState("Cư dân mới");
   const [inventory, setInventory] = useState<InventoryItemView[]>([]);
@@ -120,6 +128,7 @@ export function TempleGameClient() {
   const previewYawRef = useRef(0);
   const dragSetupRef = useRef(false);
   const orbitCamRef = useRef<OrbitCameraController | null>(null);
+  const zoneManagerRef = useRef<ZoneManager | null>(null);
   const zoomRef = useRef(4.6);
   const keysRef = useRef(new Set<string>());
   const joystickRef = useRef({ x: 0, y: 0 });
@@ -143,9 +152,10 @@ export function TempleGameClient() {
   }, [overviewMode]);
 
   useEffect(() => {
-    modalOpenRef.current = setupOpen || resultOpen || historyOpen || mapOpen || inventoryOpen;
+    modalOpenRef.current =
+      setupOpen || resultOpen || historyOpen || mapOpen || inventoryOpen || shopJobMode !== null || trainModalOpen;
     setupOpenRef.current = setupOpen;
-  }, [historyOpen, inventoryOpen, mapOpen, resultOpen, setupOpen]);
+  }, [historyOpen, inventoryOpen, mapOpen, resultOpen, setupOpen, shopJobMode, trainModalOpen]);
 
   const updateCustomization = useCallback((patch: Partial<CharacterCustomization>) => {
     setCustomization((prev) => {
@@ -230,6 +240,15 @@ export function TempleGameClient() {
     templeRef.current = temple;
     stationsRef.current = stations;
     playerRef.current = player;
+    const zoneManager = new ZoneManager(
+      temple.scene,
+      player.group,
+      temple.obstacles,
+      temple.occludables,
+      temple.colliders,
+      temple.bounds,
+    );
+    zoneManagerRef.current = zoneManager;
     const orbitCam = new OrbitCameraController();
     orbitCam.distance = zoomRef.current;
     orbitCamRef.current = orbitCam;
@@ -329,6 +348,7 @@ export function TempleGameClient() {
     const clock = new THREE.Clock();
     let rafId = 0;
     let lastNearId: StationId | null = null;
+    let lastInteractId: string | null = null;
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
@@ -336,8 +356,13 @@ export function TempleGameClient() {
       const elapsed = clock.getElapsedTime();
       const reduced = prefersReducedMotion();
 
-      temple.update(elapsed, player.group.position, reduced);
-      npcManager.update(elapsed, reduced);
+      const curZone = zoneManager.getZoneId();
+      if (curZone === "heritage") {
+        temple.update(elapsed, player.group.position, reduced);
+        npcManager.update(elapsed, reduced);
+      } else {
+        zoneManager.update(elapsed, dt, reduced);
+      }
 
       if (!startedRef.current || setupOpenRef.current) {
         if (!dragSetupRef.current && !reduced) {
@@ -360,13 +385,27 @@ export function TempleGameClient() {
           if (keys.has("s") || keys.has("arrowdown")) rawZ += 1;
 
           const { dx, dz } = computeCameraRelativeMove(rawX, rawZ, orbitCam.yaw);
-          player.moveWithCollision(dx, dz, dt, temple.obstacles, temple.bounds, reduced);
+          player.moveWithCollision(
+            dx,
+            dz,
+            dt,
+            zoneManager.getObstacles(),
+            zoneManager.getBounds(),
+            reduced,
+          );
 
-          const near = stations.getNearestStation(player.group.position);
+          const near = curZone === "heritage" ? stations.getNearestStation(player.group.position) : null;
           const nextNearId = near?.id ?? null;
           if (nextNearId !== lastNearId) {
             lastNearId = nextNearId;
             setNearbyStation(near ? { id: near.id, name: near.name } : null);
+          }
+
+          const nearInteract = zoneManager.getNearestInteractable(player.group.position);
+          const nextInteractId = nearInteract?.id ?? null;
+          if (nextInteractId !== lastInteractId) {
+            lastInteractId = nextInteractId;
+            setNearbyInteractable(nearInteract);
           }
         }
 
@@ -386,8 +425,8 @@ export function TempleGameClient() {
           orbitCam.update(
             temple.camera,
             player.group.position,
-            temple.occludables,
-            temple.colliders,
+            zoneManager.getOccludables(),
+            zoneManager.getColliders(),
             dt,
             reduced,
           );
@@ -841,6 +880,34 @@ export function TempleGameClient() {
             >
               <div id="joystick-knob" ref={joyKnobRef} />
             </div>
+
+            {nearbyInteractable && !nearbyStation && !busyAnim && !resultOpen && (
+              <div className="glass-panel" style={{ padding: "10px 14px", pointerEvents: "auto" }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    if (nearbyInteractable.kind === "subway-portal" && nearbyInteractable.targetZone) {
+                      orbitCamRef.current?.resetOccludables();
+                      zoneManagerRef.current?.switchZone(nearbyInteractable.targetZone);
+                      setZoneId(nearbyInteractable.targetZone);
+                      setNearbyInteractable(null);
+                      showToast(`Đã đến ${nearbyInteractable.targetZone === "subway" ? "Ga Tàu Ngầm Ẩn" : nearbyInteractable.targetZone === "downtown" ? "Phố Trung Tâm" : "Khu Di Sản"}`);
+                    } else if (nearbyInteractable.kind === "subway-train") {
+                      setTrainModalOpen(true);
+                    } else if (nearbyInteractable.kind === "job-kiosk") {
+                      setShopJobMode("job");
+                    } else if (nearbyInteractable.kind === "city-shop") {
+                      setShopJobMode("shop");
+                    } else if (nearbyInteractable.kind === "lore-npc") {
+                      showToast("Trưởng Ga: 'Chuyến tàu ngầm này nối quá khứ Chùa Linh với Phố Trung Tâm!'");
+                    }
+                  }}
+                >
+                  {nearbyInteractable.label}
+                </button>
+              </div>
+            )}
 
             {!nearbyStation && !busyAnim && !resultOpen && (
               <ChatPanel
@@ -1390,6 +1457,99 @@ export function TempleGameClient() {
         }}
         onClose={() => setInventoryOpen(false)}
       />
+      <ShopJobModal
+        mode={shopJobMode}
+        coins={coins}
+        ownedItemIds={inventory.map((i) => i.id)}
+        busy={economyBusy}
+        onBuyItem={(item: ShopCatalogItem) => {
+          if (coins < item.price) return;
+          setCoins((c) => c - item.price);
+          setInventory((prev) => {
+            const existing = prev.find((i) => i.id === item.id);
+            if (existing) {
+              return prev.map((i) => (i.id === item.id ? { ...i, quantity: i.quantity + 1 } : i));
+            }
+            return [
+              ...prev,
+              {
+                id: item.id,
+                name: item.name,
+                kind: item.kind,
+                quantity: 1,
+                wearableId: item.wearableId,
+              },
+            ];
+          });
+          if (item.wearableId) {
+            const cur = customization.equippedWearables ?? [];
+            if (!cur.includes(item.wearableId)) {
+              updateCustomization({ equippedWearables: [...cur, item.wearableId] });
+            }
+          }
+          showToast(`Đã mua ${item.name}!`);
+        }}
+        onCompleteJob={(job: CityJobOption) => {
+          setCoins((c) => c + job.reward);
+          setJobTitle(job.id === "delivery" ? "Nhân viên Giao hàng" : "Barista Downtown");
+          showToast(`Hoàn thành ${job.title}! +${job.reward} Xu`);
+          setShopJobMode(null);
+        }}
+        onClose={() => setShopJobMode(null)}
+      />
+
+      {trainModalOpen && (() => {
+        const trainState = getTrainState(Date.now());
+        return (
+          <div className="modal-backdrop open" role="dialog" aria-modal="true" aria-label="Lên Tàu Điện Ngầm">
+            <div className="glass-panel modal-shell" style={{ maxWidth: 440 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <h2 style={{ margin: 0 }}>🚆 Tàu Điện Ngầm Ẩn</h2>
+                <button type="button" className="btn btn-secondary" onClick={() => setTrainModalOpen(false)}>
+                  Đóng
+                </button>
+              </div>
+              <p style={{ fontSize: "0.88rem", opacity: 0.9 }}>
+                {trainState.canBoard
+                  ? `Tàu đang mở cửa đón khách! (Còn ${trainState.secondsRemaining}s)`
+                  : trainState.phase === "arriving"
+                    ? `Tàu đang vào ga... (${trainState.secondsRemaining}s)`
+                    : `Chuyến tàu tiếp theo sẽ tới sau ${trainState.secondsRemaining}s.`}
+              </p>
+              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={!trainState.canBoard}
+                  onClick={() => {
+                    orbitCamRef.current?.resetOccludables();
+                    zoneManagerRef.current?.switchZone("heritage");
+                    setZoneId("heritage");
+                    setTrainModalOpen(false);
+                    showToast("Tàu đã đưa bạn về Khu Di Sản!");
+                  }}
+                >
+                  🏮 Về Khu Di Sản
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!trainState.canBoard}
+                  onClick={() => {
+                    orbitCamRef.current?.resetOccludables();
+                    zoneManagerRef.current?.switchZone("downtown");
+                    setZoneId("downtown");
+                    setTrainModalOpen(false);
+                    showToast("Chào mừng đến Phố Trung Tâm (Downtown)!");
+                  }}
+                >
+                  🏙️ Sang Phố Trung Tâm
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

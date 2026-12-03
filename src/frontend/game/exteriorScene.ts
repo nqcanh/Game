@@ -378,4 +378,24 @@ export function createExteriorScene(scene: THREE.Scene, obstacles: CircleObstacl
   const fptWorldSign = createFloatingSignSprite("Đại học FPT", "FPT University");
   fptWorldSign.position.set(25.5, 12.0, 25.0);
   scene.add(fptWorldSign);
+
+  // Hidden Subway Entrance at Plaza Edge (-14, 25)
+  const subwayArch = new THREE.Mesh(
+    new THREE.BoxGeometry(3.6, 3.4, 1.5),
+    new THREE.MeshStandardMaterial({ color: 0x1d3557, roughness: 0.45 }),
+  );
+  subwayArch.position.set(-14, 1.7, 25.0);
+  subwayArch.castShadow = true;
+  scene.add(subwayArch);
+
+  const subwayGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 2.6),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+  );
+  subwayGlow.position.set(-14, 1.5, 25.8);
+  scene.add(subwayGlow);
+
+  const subwayPortalSign = createFloatingSignSprite("🚇 The Hidden Subway", "Bước vào Ga Tàu Ngầm Ẩn");
+  subwayPortalSign.position.set(-14, 4.4, 25.0);
+  scene.add(subwayPortalSign);
 }
